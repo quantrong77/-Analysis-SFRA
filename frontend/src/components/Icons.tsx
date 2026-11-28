@@ -102,3 +102,45 @@ export function BrandMark() {
     </svg>
   );
 }
+
+/** Icons of the tabs of one measurement (same grid and stroke as the rail icons) */
+export const TAB_ICONS: Record<string, JSX.Element> = {
+  // two response curves on log axes
+  compare: (
+    <svg viewBox="0 0 24 24" aria-hidden {...P}>
+      <path d="M4 4v16h16" />
+      <path d="M6 14c2-1 3-6 5-6s2 8 4 8 2-5 4-7" />
+      <path d="M6 16c2-1 3-5 5-5s2 6 4 6 2-4 4-5" opacity=".55" />
+    </svg>
+  ),
+  // correlation coefficient: three bands as bars
+  dlt911: (
+    <svg viewBox="0 0 24 24" aria-hidden {...P}>
+      <path d="M4 20h16" />
+      <rect x="5.5" y="9" width="3.5" height="11" />
+      <rect x="10.25" y="6" width="3.5" height="14" />
+      <rect x="15" y="12" width="3.5" height="8" />
+    </svg>
+  ),
+  // failure mode matched against a reference: magnifier over a check
+  ieee: (
+    <svg viewBox="0 0 24 24" aria-hidden {...P}>
+      <circle cx="10.5" cy="10.5" r="6" />
+      <path d="M15 15l5 5M8 10.5l2 2 3.5-4" />
+    </svg>
+  ),
+  // resonance peak
+  peaks: (
+    <svg viewBox="0 0 24 24" aria-hidden {...P}>
+      <path d="M3 18h3l3-4 3-9 3 9 3 4h3" />
+    </svg>
+  ),
+  // indices: a gauge
+  tb812: (
+    <svg viewBox="0 0 24 24" aria-hidden {...P}>
+      <path d="M4 17a8 8 0 0 1 16 0" />
+      <path d="M12 17l4-5" />
+      <circle cx="12" cy="17" r="1" />
+    </svg>
+  ),
+};

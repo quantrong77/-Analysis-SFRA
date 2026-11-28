@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { bodeFigure, curveColor, diffFigure, extraName, peakMarkers, type Backdrop, type PlotOptions, type TraceColors } from "../charts/figures";
 import { PeakTable, Tb812Table } from "../components/IndexTables";
 import Plot from "../components/Plot";
 import { PlotPanel, useLineWidth, type CurveSwatch } from "../components/PlotTools";
 import IeeeMatch from "../components/IeeeMatch";
 import { DateTimeInput } from "../components/DateTime";
+import { TAB_ICONS } from "../components/Icons";
 import { InternalTag, LevelBadge, Warnings } from "../components/common";
 import type { PairResult } from "../core/analysis";
 import { bandLevel, levelConditions } from "../core/dlt911";
@@ -37,18 +38,30 @@ const levelColor = (id: string) =>
 
 type Tab = "compare" | "dlt911" | "ieee" | "peaks" | "tb812";
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: "compare", label: "So sánh giản đồ Bode" },
-  { id: "dlt911", label: "Hệ số DL/T 911" },
-  { id: "ieee", label: "Đối chiếu dạng hư hỏng" },
-  { id: "peaks", label: "Đỉnh cộng hưởng" },
-  { id: "tb812", label: "Chỉ số CIGRE TB 812" },
+/** short label on the tab, the full name in its tooltip */
+const TABS: { id: Tab; label: string; tip: string }[] = [
+  { id: "compare", label: "Bode", tip: "So sánh giản đồ Bode" },
+  { id: "dlt911", label: "DL/T 911", tip: "Hệ số tương quan Rxy theo DL/T 911-2004" },
+  { id: "ieee", label: "IEEE", tip: "Đối chiếu dạng hư hỏng theo IEEE C57.149" },
+  { id: "peaks", label: "Đỉnh", tip: "Đỉnh cộng hưởng" },
+  { id: "tb812", label: "TB 812", tip: "Chỉ số CIGRE TB 812" },
 ];
 
 const shortName = (t: Trace) => `${sessionLabel(dayKey(t.testDate))} ${t.label}`;
 
 export default function DetailView({ std, group, results, rowKey, traces, onSelect, onPick, onSetDates, colors, onColor }: Props) {
   const [tab, setTab] = useState<Tab>("compare");
+  const picker = useRef<HTMLSelectElement>(null);
+  // another measurement shown: the picker lights up for a moment (not on first display)
+  const [flash, setFlash] = useState(false);
+  const shown = useRef(rowKey);
+  useEffect(() => {
+    if (shown.current === rowKey) return;
+    shown.current = rowKey;
+    setFlash(true);
+    const t = setTimeout(() => setFlash(false), 900);
+    return () => clearTimeout(t);
+  }, [rowKey]);
   const [extra, setExtra] = useState<string[]>([]);
   const [showPeaks, setShowPeaks] = useState(true);
   const [partition, setPartition] = useState<Backdrop>("dlt911");
@@ -93,35 +106,55 @@ export default function DetailView({ std, group, results, rowKey, traces, onSele
     };
   }, [r, extra, traces, std, showPeaks, backdrop, scale, colors, lineWidth, xRange]);
 
+  const go = (i: number) => {
+    onSelect(ok[i].row.key);
+    requestAnimationFrame(() => picker.current?.focus());
+  };
+
   if (!r || !plots) return <div className="view"><p>Chưa chọn phép đo.</p></div>;
 
   return (
     <div className="view">
-      <header className="view-head split">
-        <div>
-          <h1>
-            Phép đo {r.index !== null ? `${r.index}: ` : ""}
-            {r.label}
-          </h1>
-          <p className="lede">
-            {r.group.label}. Căn lưới {r.aligned.modeLabel}, {r.aligned.freq.length} điểm từ {fmtHz(r.aligned.fLo)} đến {fmtHz(r.aligned.fHi)}.
-          </p>
+      <header className="view-head">
+        {/* the measurement is picked in the heading itself; the picker lights up when it changes */}
+        <div className="pick-head">
+          <h1 id="pick-label">Phép đo</h1>
+          <span className="pick-stepper">
+            <button type="button" className="pick-step" disabled={idx <= 0} onClick={() => go(idx - 1)} aria-label="Phép đo trước" title="Phép đo trước">
+              ‹
+            </button>
+            <select
+              ref={picker}
+              className={flash ? "pick-select flash" : "pick-select"}
+              aria-labelledby="pick-label"
+              value={rowKey}
+              onChange={(e) => onSelect(e.target.value)}
+            >
+              {ok.map((o) => (
+                <option key={o.row.key} value={o.row.key}>
+                  {o.row.index !== null ? `${o.row.index}: ` : ""}
+                  {o.row.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="pick-step"
+              disabled={idx >= ok.length - 1}
+              onClick={() => go(idx + 1)}
+              aria-label="Phép đo sau"
+              title="Phép đo sau"
+            >
+              ›
+            </button>
+          </span>
+          <span className="muted small pick-count">
+            {idx + 1}/{ok.length}
+          </span>
         </div>
-        <div className="stepper">
-          <button disabled={idx <= 0} onClick={() => onSelect(ok[idx - 1].row.key)}>
-            Phép đo trước
-          </button>
-          <select aria-label="Chọn phép đo" value={rowKey} onChange={(e) => onSelect(e.target.value)}>
-            {ok.map((o) => (
-              <option key={o.row.key} value={o.row.key}>
-                {o.row.index ?? ""} {o.row.label}
-              </option>
-            ))}
-          </select>
-          <button disabled={idx >= ok.length - 1} onClick={() => onSelect(ok[idx + 1].row.key)}>
-            Phép đo sau
-          </button>
-        </div>
+        <p className="lede">
+          {r.group.label}. Căn lưới {r.aligned.modeLabel}, {r.aligned.freq.length} điểm từ {fmtHz(r.aligned.fLo)} đến {fmtHz(r.aligned.fHi)}.
+        </p>
       </header>
 
       <section className={`statement lv-border-${r.classification.id}`}>
@@ -149,9 +182,11 @@ export default function DetailView({ std, group, results, rowKey, traces, onSele
             aria-selected={tab === t.id}
             aria-controls={`panel-${t.id}`}
             className={tab === t.id ? "tab on" : "tab"}
+            title={t.tip}
             onClick={() => setTab(t.id)}
           >
-            {t.label}
+            {TAB_ICONS[t.id]}
+            <span>{t.label}</span>
           </button>
         ))}
       </div>

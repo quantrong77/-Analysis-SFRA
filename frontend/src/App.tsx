@@ -12,7 +12,8 @@ import type { Classification } from "./core/dlt911";
 import type { Trace } from "./core/types";
 import DetailView from "./views/DetailView";
 import ImportView from "./views/ImportView";
-import OverviewView from "./views/OverviewView";
+import DevicesView from "./views/DevicesView";
+import { detectPhase, locate, PHASES, phaseLabel, register, removeNode, serialsUnder, unitName, type DeviceTree, type NodeRef } from "./devices";
 import ResultsView from "./views/ResultsView";
 import ReportView from "./views/ReportView";
 import StandardsView from "./views/StandardsView";
@@ -24,7 +25,7 @@ import { defaultInfo, type ReportInfo } from "./report/info";
 import { makeBackup, mergeWorkspace, readBackup, workspaceFor, workspaceWithout } from "./storage/backup";
 import { canPickFolder, fileSafe, saveBlob, saveToFolder } from "./storage/saveFile";
 import { emptyWorkspace, requestPersistence, SfraStore, type StoredFile, type WorkspaceState } from "./storage/db";
-import { applyRoles, computeResults, regroup, sessionLabel, setSessions, type FileRole, type LoadError } from "./workspace";
+import { applyRoles, computeResults, placeSingle, regroup, sessionLabel, setSessions, type FileRole, type LoadError } from "./workspace";
 import Nameplate from "./components/Nameplate";
 import { BrandMark, ICONS, RailIcon } from "./components/Icons";
 import { LevelBadge } from "./components/common";
@@ -48,13 +49,19 @@ const NAV_GROUPS: { id: string; label: string; items: NavItem[] }[] = [
       { id: "overview", label: "Thiết bị" },
       { id: "import", label: "Nhập dữ liệu" },
       { id: "results", label: "Kết quả kỳ đo" },
-      { id: "detail", label: "Chi tiết phép đo" },
-      { id: "trend", label: "Xu hướng" },
-      { id: "compare", label: "So sánh tham khảo" },
-      { id: "report", label: "Báo cáo" },
     ],
   },
 ];
+
+/** Tabs of the results screen */
+const RESULT_TABS: (NavItem & { short: string })[] = [
+  { id: "results", label: "Tổng hợp", short: "Tổng hợp" },
+  { id: "detail", label: "Chi tiết phép đo", short: "Chi tiết" },
+  { id: "trend", label: "Xu hướng", short: "Xu hướng" },
+  { id: "compare", label: "So sánh tham khảo", short: "So sánh" },
+  { id: "report", label: "Báo cáo", short: "Báo cáo" },
+];
+const RESULT_VIEWS = new Set<View>(RESULT_TABS.map((t) => t.id));
 
 /** Icon buttons at the right of the header, in this order */
 const TOOLS: NavItem[] = [
@@ -64,6 +71,7 @@ const TOOLS: NavItem[] = [
 ];
 
 const NAV: NavItem[] = [...NAV_GROUPS.flatMap((g) => g.items), ...TOOLS];
+const navOf = (v: View): View => (RESULT_VIEWS.has(v) ? "results" : v);
 
 /** Exercise a ruleset on fixed values so an edited YAML that cannot run is rejected before use. */
 function probeStandards(s: Standards) {
@@ -71,6 +79,12 @@ function probeStandards(s: Standards) {
     const c = classify({ LF: v[0], MF: v[1], HF: v[2] }, s);
     if (!(c.id in s.actions.by_level)) throw new Error(`Thiếu hành động cho mức "${c.id}"`);
   }
+}
+
+/** Name and location of a transformer as shown everywhere, and whether the user corrected them */
+export interface Identity {
+  name: string;
+  place: string;
 }
 
 export interface StorageStatus {
@@ -216,7 +230,8 @@ export default function App() {
         ? prev
         : Object.entries(ws.sessions).map(([key, s]) => ({ key, serialNumber: "", locations: [], sessions: [], rows: [], ...s }));
       const groups = regroup(traces, seed);
-      return fresh.size ? groups.map((g) => applyRoles(g, traces, roles, fresh)) : groups;
+      const placed = fresh.size ? groups.map((g) => applyRoles(g, traces, roles, fresh)) : groups;
+      return placed.map((g) => placeSingle(g, traces, roles));
     });
     for (const sha of fresh.keys()) {
       const of = traces.filter((t) => t.sha256 === sha);
@@ -235,7 +250,8 @@ export default function App() {
 
   const addStoredFiles = useCallback(
     async (files: StoredFile[]) => {
-      if (!std) return [];
+      // errors, carrying the traces read so a caller can act on them
+      if (!std) return Object.assign([] as LoadError[], { traces: [] as Trace[] });
       const known = new Set(parsed.map((t) => t.sha256));
       const fresh = files.filter((f) => !known.has(f.sha256));
       const { out, errs, maps } = await parseStored(fresh, std, ws.profiles);
@@ -251,7 +267,7 @@ export default function App() {
       }
       setParsed((prev) => [...prev, ...out]);
       setStorage((s) => ({ ...s, fileCount: s.fileCount + toStore.length }));
-      return errs;
+      return Object.assign(errs, { traces: out });
     },
     [std, parsed, parseStored, ws.profiles],
   );
@@ -286,7 +302,7 @@ export default function App() {
 
   /** Read files; with `groupKey` they all go to that transformer group (a new one or an existing one). */
   const onFiles = useCallback(
-    async (files: File[], groupKey?: string, role?: FileRole) => {
+    async (files: File[], groupKey?: string, role?: FileRole, merge = false) => {
       setBusy(true);
       const stored: StoredFile[] = [];
       for (const f of files) {
@@ -299,16 +315,41 @@ export default function App() {
         setWs((w) => ({ ...w, fileRoles: { ...w.fileRoles, ...Object.fromEntries(stored.map((f) => [f.sha256, role])) } }));
         setRoleTick((n) => n + 1);
       }
-      setErrors(await addStoredFiles(stored));
-      const key = groupKey?.trim();
+      const result = await addStoredFiles(stored);
+      setErrors(result);
+      // the serial number read from each file (files loaded before keep the one they were read with)
+      const read = new Map<string, string>();
+      for (const t of [...result.traces, ...parsed]) if (!read.has(t.sha256)) read.set(t.sha256, t.transformerKey);
+      const shas = stored.map((f) => f.sha256).filter((s) => read.has(s));
+      // one load, one transformer: the given one, or the serial number most of these files carry
+      let key = groupKey?.trim();
+      if (!key && merge && shas.length) {
+        const counts = new Map<string, number>();
+        for (const s of shas) counts.set(read.get(s)!, (counts.get(read.get(s)!) ?? 0) + 1);
+        key = [...counts].sort((a, b) => b[1] - a[1])[0][0];
+      }
       if (key) {
-        setWs((w) => ({ ...w, txEdits: { ...w.txEdits, ...Object.fromEntries(stored.map((f) => [f.sha256, key])) } }));
-        setActiveGroup(key);
-        setNotice(`Đã thêm ${stored.length} file vào nhóm ${key}.`);
+        const target = key;
+        const moved = shas.filter((s) => read.get(s) !== target);
+        setWs((w) => {
+          const tx = { ...w.txEdits };
+          for (const s of shas) {
+            if (read.get(s) === target) delete tx[s];
+            else tx[s] = target;
+          }
+          return { ...w, txEdits: tx };
+        });
+        setActiveGroup(target);
+        const others = [...new Set(moved.map((s) => read.get(s)!))];
+        setNotice(
+          moved.length
+            ? `Đã nạp ${shas.length} file vào số chế tạo ${target}. ${moved.length} file ghi số chế tạo khác (${others.join(", ")}), đã gán vào thiết bị này.`
+            : `Đã nạp ${shas.length} file vào số chế tạo ${target}.`,
+        );
       }
       setBusy(false);
     },
-    [addStoredFiles],
+    [addStoredFiles, parsed],
   );
 
   const onRemove = useCallback(
@@ -486,7 +527,24 @@ export default function App() {
         })),
     [groups, traces, byId],
   );
-  const group = live.find((g) => g.key === activeGroup) ?? live[0] ?? null;
+  // a device declared in the register but without files yet stays chosen: no other device is shown in its place
+  const declaredOnly = !!activeGroup && !live.some((g) => g.key === activeGroup) && ws.devices.units.some((u) => u.serial === activeGroup);
+  const group = declaredOnly ? null : (live.find((g) => g.key === activeGroup) ?? live[0] ?? null);
+
+  // serial numbers met in the files join the device register, under the station and equipment their files name
+  useEffect(() => {
+    if (!ready || !std || !live.length) return;
+    const found = live.map((g) => {
+      const info = defaultInfo(g, traces, std);
+      const files = traces.filter((t) => t.transformerKey === g.key);
+      return { serial: g.key, station: info.substation, equipment: info.name !== g.key ? info.name : "", phase: detectPhase(g.key, info.name, ...files.slice(0, 3).map((t) => t.sourceName)) };
+    });
+    setWs((w) => {
+      const next = register(w.devices, found);
+      return next === w.devices ? w : { ...w, devices: next };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, ready]);
   const results = useMemo(() => (std && group ? computeResults(group, byId, std, mode) : []), [std, group, byId, mode]);
   const worst = useMemo(() => {
     const out: Record<string, Classification | null> = {};
@@ -513,15 +571,70 @@ export default function App() {
   const needsResults = (v: View) => v === "results" || v === "detail" || v === "report";
   const disabled = (v: View) => (needsResults(v) && !results.some((r) => r.result)) || ((v === "trend" || v === "compare") && !live.length);
   // dates typed into the report before they followed the sessions are ignored: the sessions decide
+  // report header: what the files say, the name and station of the device register over it, the user's edits last
+  const baseInfo = (g: TransformerGroup): ReportInfo => {
+    const at = locate(ws.devices, g.key);
+    const base = defaultInfo(g, traces, std);
+    return at ? { ...base, name: unitName(at.equipment, at.unit), substation: at.station.name } : base;
+  };
   const info = group
-    ? (({ baselineDate: _b, testDate: _t, ...edits }) => ({ ...defaultInfo(group, traces, std), ...edits }))(ws.infoEdits[group.key] ?? {})
+    ? (({ baselineDate: _b, testDate: _t, ...edits }) => ({ ...baseInfo(group), ...edits }))(ws.infoEdits[group.key] ?? {})
     : null;
   const setMode = (m: GridMode) => setWs((w) => ({ ...w, mode: m }));
+
+  // name and location of every transformer: read from the files, corrected by the user where wrong
+  // name and location of every transformer: from the device register, else what the files say
+  const identity: Record<string, Identity> = Object.fromEntries(
+    live.map((g) => {
+      const at = locate(ws.devices, g.key);
+      if (at) return [g.key, { name: unitName(at.equipment, at.unit), place: at.station.name }];
+      const base = defaultInfo(g, traces, std);
+      return [g.key, { name: base.name, place: base.substation }];
+    }),
+  );
+
+  /** A serial number corrected in the register: the files of the old number move to the new one */
+  const renameSerial = (from: string, to: string, tree: DeviceTree) => {
+    const original = new Map(parsed.map((t) => [t.sha256, t.transformerKey]));
+    const shas = filesOfGroup(from);
+    setWs((w) => {
+      const tx = { ...w.txEdits };
+      for (const sha of shas) {
+        if (to !== original.get(sha)) tx[sha] = to;
+        else delete tx[sha];
+      }
+      const move = <T,>(rec: Record<string, T>) => {
+        if (!(from in rec)) return rec;
+        const { [from]: v, ...rest } = rec;
+        return { ...rest, [to]: v };
+      };
+      return { ...w, txEdits: tx, infoEdits: move(w.infoEdits), sessions: move(w.sessions), devices: tree };
+    });
+    if (activeGroup === from) setActiveGroup(to);
+  };
+
+  /** A node of the register deleted, with the measurement files of its serial numbers once confirmed */
+  const deleteNode = async (ref: NodeRef, label: string) => {
+    const serials = serialsUnder(ws.devices, ref);
+    const shas = new Set(serials.flatMap((k) => [...filesOfGroup(k)]));
+    const msg = shas.size
+      ? `Xóa ${label} cùng ${shas.size} file đo của ${serials.length} số chế tạo khỏi trình duyệt này? Không hoàn tác được nếu chưa sao lưu.`
+      : `Xóa ${label}?`;
+    if (!window.confirm(msg)) return;
+    for (const sha of shas) await store.current?.deleteFile(sha).catch(() => undefined);
+    setParsed((prev) => prev.filter((t) => !shas.has(t.sha256)));
+    setWs((w) => ({ ...workspaceWithout(w, serials, shas), devices: removeNode(w.devices, ref) }));
+    setStorage((s) => ({ ...s, fileCount: Math.max(0, s.fileCount - shas.size) }));
+    if (activeGroup && serials.includes(activeGroup)) setActiveGroup(null);
+    setNotice(`Đã xóa ${label}${shas.size ? ` và ${shas.size} file đo` : ""}.`);
+  };
 
   const plateViews: View[] = ["results", "detail", "trend", "compare", "report"];
   const showPlate = Boolean(group && info && plateViews.includes(view));
 
-  const viewLabel = NAV.find((n) => n.id === view)?.label ?? "";
+  const viewLabel = RESULT_VIEWS.has(view)
+    ? `Kết quả kỳ đo › ${RESULT_TABS.find((t) => t.id === view)?.label ?? ""}`
+    : (NAV.find((n) => n.id === view)?.label ?? "");
   return (
     <div className={railOpen ? "shell" : "shell rail-hidden"}>
       <aside className="rail" id="rail" hidden={!railOpen}>
@@ -541,10 +654,10 @@ export default function App() {
               {g.items.map((n) => (
                 <button
                   key={n.id}
-                  className={view === n.id ? "nav-item on" : "nav-item"}
-                  aria-current={view === n.id ? "page" : undefined}
-                  disabled={disabled(n.id)}
-                  onClick={() => setView(n.id)}
+                  className={navOf(view) === n.id ? "nav-item on" : "nav-item"}
+                  aria-current={navOf(view) === n.id ? "page" : undefined}
+                  disabled={n.id === "results" ? !live.length : disabled(n.id)}
+                  onClick={() => setView(n.id === "results" && disabled("results") ? "trend" : n.id)}
                 >
                   {ICONS[n.id]}
                   <span>{n.label}</span>
@@ -553,14 +666,25 @@ export default function App() {
             </div>
           ))}
         </nav>
-        {live.length > 0 && (
+        {ws.devices.units.length > 0 && (
           <label className="rail-tx">
-            <span>Máy biến áp</span>
-            <select value={group?.key} onChange={(e) => setActiveGroup(e.target.value)}>
-              {live.map((g) => (
-                <option key={g.key} value={g.key}>
-                  {g.key}
-                </option>
+            <span>Thiết bị</span>
+            <select value={activeGroup ?? group?.key ?? ""} onChange={(e) => setActiveGroup(e.target.value)}>
+              {ws.devices.stations.map((st) => (
+                <optgroup key={st.id} label={st.name}>
+                  {ws.devices.equipment
+                    .filter((e) => e.stationId === st.id)
+                    .flatMap((e) =>
+                      ws.devices.units
+                        .filter((u) => u.equipmentId === e.id)
+                        .sort((a, b) => PHASES.indexOf(a.phase) - PHASES.indexOf(b.phase))
+                        .map((u) => (
+                          <option key={u.serial} value={u.serial}>
+                            {e.name}, {phaseLabel(u.phase)}, SCT {u.serial}
+                          </option>
+                        )),
+                    )}
+                </optgroup>
               ))}
             </select>
           </label>
@@ -631,6 +755,7 @@ export default function App() {
             <Nameplate
               group={group}
               name={info.name}
+              place={info.substation}
               manufacturer={info.manufacturer}
               year={info.year}
               worst={worst[group.key] ?? null}
@@ -639,9 +764,42 @@ export default function App() {
               onSessions={(b, t) => setGroups((gs) => gs.map((g) => (g.key === group.key ? setSessions(g, traces, b, t) : g)))}
             />
           )}
+          {RESULT_VIEWS.has(view) && !group && activeGroup && (
+            <section className="panel empty">
+              <h2>Thiết bị SCT {activeGroup} chưa có dữ liệu đo</h2>
+              <p>Nạp file baseline và file lần đo cho thiết bị này để xem kết quả kỳ đo, chi tiết, xu hướng, so sánh và báo cáo.</p>
+              <button className="primary" onClick={() => setView("import")}>
+                Nhập dữ liệu
+              </button>
+            </section>
+          )}
+          {RESULT_VIEWS.has(view) && group && (
+            <div className="tabs result-tabs" role="tablist" aria-label="Kết quả kỳ đo">
+              {RESULT_TABS.map((t) => (
+                <button
+                  key={t.id}
+                  role="tab"
+                  aria-selected={view === t.id}
+                  className={view === t.id ? "tab on" : "tab"}
+                  disabled={disabled(t.id)}
+                  title={t.label}
+                  onClick={() => setView(t.id)}
+                >
+                  {ICONS[t.id]}
+                  <span>{t.short}</span>
+                </button>
+              ))}
+            </div>
+          )}
           {view === "overview" && (
-            <OverviewView
+            <DevicesView
               std={std}
+              tree={ws.devices}
+              onTree={(tree) => setWs((w) => ({ ...w, devices: tree }))}
+              onRenameSerial={renameSerial}
+              onDelete={(ref, label) => void deleteNode(ref, label)}
+              active={activeGroup ?? group?.key ?? null}
+              onSelect={setActiveGroup}
               groups={live}
               traces={traces}
               worst={worst}
@@ -650,7 +808,10 @@ export default function App() {
               storage={storage}
               busy={busy}
               errors={errors}
-              onImport={() => setView("import")}
+              onImport={(k) => {
+                if (k) setActiveGroup(k);
+                setView("import");
+              }}
               onOpen={(k) => {
                 setActiveGroup(k);
                 setView("results");
@@ -721,6 +882,11 @@ export default function App() {
                 setRowKey(row);
                 setView("detail");
               }}
+              activeKey={activeGroup}
+              identity={identity}
+              devices={ws.devices}
+              onDevices={() => setView("overview")}
+              onSelect={setActiveGroup}
             />
           )}
           {view === "results" && group && (
@@ -764,7 +930,7 @@ export default function App() {
               results={results}
               info={info}
               onInfo={(next) => {
-                const base = defaultInfo(group, traces, std);
+                const base = baseInfo(group);
                 const diff = Object.fromEntries(Object.entries(next).filter(([k, v]) => base[k as keyof ReportInfo] !== v));
                 setWs((w) => ({ ...w, infoEdits: { ...w.infoEdits, [group.key]: diff } }));
               }}

@@ -15,22 +15,35 @@ interface Step {
 
 const GUIDE: Step[] = [
   {
+    id: "devices",
+    title: "Thiết bị",
+    lede: "Cây Trạm → Thiết bị → Pha → Số chế tạo: khai báo trước, hoặc để app lấy từ file đo khi nhập dữ liệu.",
+    items: [
+      "Bấm + Thêm thiết bị, pha để nhập Trạm, Thiết bị, Pha, Số chế tạo trong một lần (tên trạm, thiết bị đã có được dùng lại); hoặc bấm Thêm trạm, chọn trạm để đổi tên và thêm thiết bị (ví dụ AT1), chọn thiết bị để thêm pha và số chế tạo. Máy ba pha một số chế tạo chọn pha 3 pha; máy một pha ghép tổ khai báo Pha A, B, C, mỗi pha một số chế tạo.",
+      "Nhập dữ liệu cho số chế tạo chưa có trong cây thì app tự thêm, theo trạm, tên thiết bị và pha ghi trong file. Thông tin trong file có thể sai: chọn nút trong cây để sửa tên trạm, tên thiết bị, chuyển thiết bị sang trạm khác, đổi pha hoặc số chế tạo.",
+      "Đổi số chế tạo trong cây thì mọi file đo của số đó chuyển theo số mới. Xóa một nút có dữ liệu đo thì app hỏi xác nhận và xóa cả các file đo bên dưới; nên sao lưu trước.",
+      "Chọn một số chế tạo để xem số đường đo, các kỳ đo, mức nặng nhất, xu hướng, và đi tới Nhập dữ liệu, Kết quả kỳ đo, Xu hướng của số đó. Tên thiết bị, pha và trạm trong cây dùng cho thanh tiêu đề, mọi màn hình và báo cáo.",
+    ],
+  },
+  {
     id: "import",
     title: "Nhập dữ liệu",
-    lede: "Nạp file đo của kỳ cơ sở và của lần đo cần đánh giá, mỗi bên một khung.",
+    lede: "Nạp file đo của kỳ cơ sở và của lần đo cần đánh giá vào số chế tạo đang chọn, mỗi bên một khung.",
     items: [
+      "Bước 0 Thiết bị nhận file: chọn thiết bị trong ô chọn (Trạm › Thiết bị › Pha › Số chế tạo), hoặc khai báo thiết bị mới ở mục Thiết bị (liên kết ngay cạnh ô chọn) rồi quay lại nạp. Chưa có thiết bị thì chọn + Thiết bị mới, lấy từ thông tin trong file: lần nạp tới tạo một thiết bị theo trạm, tên thiết bị, pha, số chế tạo ghi trong file.",
+      "Mọi file nạp ở khung 1 và khung 2 vào đúng thiết bị đang chọn, không theo số chế tạo, pha ghi trong file (thông tin này có thể sai); khung ghi lại số chế tạo trong file nếu khác. Màn hình chỉ hiện file của thiết bị đang chọn, nên dữ liệu các máy không lẫn vào nhau.",
       "Khung 1 nhận file baseline (kỳ cơ sở), khung 2 nhận file lần đo cần đánh giá: kéo thả hoặc bấm Chọn file, Chọn thư mục. Khung đã nạp quyết định vai trò của file, kể cả khi baseline có ngày đo muộn hơn.",
       "Định dạng đọc được: FRA Data v2.0 (.csv), Doble SFRA (.sfra), Megger FRAX (.frax và .csv xuất từ phần mềm FRAX, nhiều phép đo trong một file), CSV khác (ánh xạ cột một lần, app nhớ cho các file cùng dòng tiêu đề).",
-      "File không đọc được ngày đo hiện ô nhập ngày ngay trong khung. Ngày sai thì bấm Sửa ngày; mọi màn hình cập nhật theo ngày mới.",
-      "Khung 3 Chọn cặp đo để so sánh: kiểm tra số chế tạo (sửa để gộp các file của cùng một máy), chọn kỳ baseline và lần đo, rồi xem bảng ghép cặp theo STT và ký hiệu phép đo. Chọn lại file ở từng dòng nếu ghép sai; sửa STT, ký hiệu, cấu hình của file trong Danh sách file đã nạp.",
-      "Bấm Xác nhận và tính để sang Kết quả kỳ đo, hoặc Vẽ giản đồ ở một dòng để xem ngay phép đo đó.",
-      "Lưu nhóm (.zip) lưu file gốc cùng mọi chỉnh sửa của một máy; Mở nhóm đã lưu để làm tiếp ở máy khác hoặc phiên khác.",
+      "Mỗi khung ghi Ngày đo và số đường đo của bên đó. Ngày đo trong file có thể sai: bấm Sửa ngày để chỉnh cho các file của khung đó, Khôi phục ngày trong file để trở về. File không đọc được ngày đo hiện ô nhập ngày ngay trong khung.",
+      "Bước 3 Kiểm tra cặp đo: app ghép file baseline với file lần đo theo STT và ký hiệu phép đo. Cột Trạng thái ghi Đủ cặp, Thiếu baseline hoặc Thiếu lần đo, kèm cảnh báo chất lượng nếu có. Bấm Đổi file ở dòng cần chọn file khác; tích Chỉ hiện dòng cần xem lại để lọc. Thiết bị có trên hai kỳ đo thì chọn hai kỳ cần so ngay đầu bước 3.",
+      "Bấm Tính và xem kết quả để sang Kết quả kỳ đo, hoặc Vẽ giản đồ ở một dòng để xem ngay phép đo đó.",
+      "Mục Công cụ của thiết bị (cuối bước 3): Lưu nhóm (.zip) gồm file gốc và mọi chỉnh sửa, Xóa dữ liệu đo, và danh sách file để sửa ngày đo, STT, ký hiệu, cấu hình của từng file hoặc chuyển file nạp nhầm sang thiết bị khác. Mở nhóm đã lưu bằng nút ở đầu trang.",
     ],
   },
   {
     id: "results",
     title: "Kết quả kỳ đo",
-    lede: "Bảng mọi cặp đo của máy: hệ số tương quan và mức đánh giá.",
+    lede: "Một màn hình năm tab: Tổng hợp, Chi tiết phép đo, Xu hướng, So sánh tham khảo, Báo cáo. Tab Tổng hợp là bảng mọi cặp đo của máy: hệ số tương quan và mức đánh giá.",
     items: [
       "RLF, RMF, RHF tính theo DL/T 911-2004 Phụ lục A trên ba dải 1–100 kHz, 100–600 kHz, 600 kHz–1 MHz; giá trị dưới ngưỡng tô đỏ.",
       "Mức độ theo DL/T 911-2004 Bảng A.1: Bình thường, Biến dạng nhẹ, Biến dạng rõ rệt, Biến dạng nghiêm trọng. Hành động gợi ý là ngưỡng nội bộ, sửa được ở Cấu hình.",
@@ -40,10 +53,10 @@ const GUIDE: Step[] = [
   },
   {
     id: "detail",
-    title: "Chi tiết phép đo",
+    title: "Tab Chi tiết phép đo",
     lede: "Giản đồ và các phân tích của một cặp đo.",
     items: [
-      "So sánh giản đồ Bode: biên độ và góc pha chung trục tần số, hiệu số ΔdB bên dưới. Cài đặt đồ thị ở cột trái: phân vùng tần số theo tài liệu, trục log hoặc tuyến tính, độ dày nét, zoom vùng, đánh dấu đỉnh/hố, màu từng đường. Cột phải ghi ảnh hưởng của vùng tần số đang trỏ chuột (IEC 60076-18 B.3).",
+      "So sánh giản đồ Bode: biên độ và góc pha chung trục tần số, hiệu số ΔdB bên dưới. Nhấp chuột phải vào giản đồ (hoặc bấm hai biểu tượng ở góc trên giản đồ) để mở menu: Cài đặt đồ thị hiện thành cột bên trái (phân vùng tần số theo tài liệu, trục log hoặc tuyến tính, độ dày nét, zoom vùng, đánh dấu đỉnh/hố, màu từng đường), bấm Ẩn cài đặt để thu lại; Giải thích vùng tần số bật thì trỏ chuột vào vùng nào trên giản đồ sẽ hiện ảnh hưởng của vùng đó cạnh con trỏ (IEC 60076-18 B.3). App nhớ hai lựa chọn này.",
       "Zoom: bấm một vùng (LF, MF, HF…) hoặc nhập dải kHz; kéo chọn trên giản đồ cũng được, hai giản đồ zoom theo nhau. Nháy đúp hoặc Toàn dải để về toàn bộ; Vừa khung đặt lại mọi trục.",
       "Hệ số DL/T 911: Rxy từng dải tô màu theo mức Bảng A.1 và bảng tính trung gian.",
       "Đối chiếu dạng hư hỏng: vùng tần số nào thay đổi và các dạng hư hỏng của IEEE C57.149 6.5 phù hợp với thay đổi đó, kèm lý do và khuyến nghị. Là gợi ý tham khảo; phép đo xuyên cuộn không đối chiếu.",
@@ -54,7 +67,7 @@ const GUIDE: Step[] = [
   },
   {
     id: "trend",
-    title: "Xu hướng",
+    title: "Tab Xu hướng",
     lede: "Rxy của mỗi kỳ đo so với baseline, khi máy có từ ba kỳ đo.",
     items: [
       "Bảng và đồ thị RLF, RMF, RHF theo thời gian cho từng phép đo; cảnh báo khi RMF hoặc RHF giảm quá ngưỡng nội bộ so với kỳ đầu.",
@@ -62,7 +75,7 @@ const GUIDE: Step[] = [
   },
   {
     id: "compare",
-    title: "So sánh tham khảo",
+    title: "Tab So sánh tham khảo",
     lede: "Khi chưa có baseline: so giữa các pha trong cùng kỳ đo hoặc với máy cùng kiểu.",
     items: [
       "Chọn cặp pha cần so; app hiện giản đồ, Rxy và chỉ số TB 812 nhưng không xếp mức theo Bảng A.1.",
@@ -70,7 +83,7 @@ const GUIDE: Step[] = [
   },
   {
     id: "report",
-    title: "Báo cáo",
+    title: "Tab Báo cáo",
     lede: "Xuất báo cáo Word của kỳ đo.",
     items: [
       "Kiểm tra thông tin chung (điền sẵn từ file đo), rồi bấm Xuất báo cáo .docx. Ngày đo cơ sở và hiện tại lấy theo kỳ đang chọn.",
@@ -113,7 +126,7 @@ const GUIDE: Step[] = [
     title: "Giao diện",
     lede: "Thanh tiêu đề và menu.",
     items: [
-      "Menu bên trái có hai phần: Huấn luyện ở trên, Thí nghiệm ở dưới gồm Thiết bị và các bước làm việc với số liệu đo theo thứ tự.",
+      "Menu bên trái có hai phần: Huấn luyện ở trên; Thí nghiệm ở dưới theo thứ tự làm việc: Thiết bị → Nhập dữ liệu → Kết quả kỳ đo. Ô Thiết bị dưới menu chọn số chế tạo đang làm việc cho mọi màn hình.",
       "Thanh tiêu đề luôn ở trên cùng: nút ẩn/hiện menu, màn hình đang xem, máy đang làm việc với kỳ so sánh và mức đánh giá.",
       "Góc phải thanh tiêu đề có ba biểu tượng: Hướng dẫn sử dụng, Giới thiệu, Cấu hình; trỏ chuột vào biểu tượng để xem tên.",
       "Ẩn menu để giản đồ rộng hết màn hình; app nhớ lựa chọn này.",
@@ -124,7 +137,7 @@ const GUIDE: Step[] = [
 const FAQ: { q: string; a: string }[] = [
   {
     q: "Đã nạp hai kỳ đo nhưng không so sánh được",
-    a: "Hai kỳ phải cùng số chế tạo và khác ngày đo. Kiểm tra số chế tạo ở khung 3 (sửa để gộp), ngày đo ở khung 1 và khung 2 (Sửa ngày), và ký hiệu phép đo trong Danh sách file đã nạp.",
+    a: "Hai kỳ phải khác ngày đo. Hai kỳ phải nằm cùng một thiết bị: chọn thiết bị ở bước 0 rồi nạp cả hai khung; file đã nạp nhầm thiết bị thì chuyển ở cột Thiết bị trong danh sách file của mục Công cụ. Kiểm tra ngày đo ở khung 1 và khung 2 (Sửa ngày) và ký hiệu phép đo.",
   },
   {
     q: "Rxy bình thường nhưng đồ thị khác ở tần số thấp",

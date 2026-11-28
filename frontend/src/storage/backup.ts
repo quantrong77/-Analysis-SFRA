@@ -1,5 +1,6 @@
 /** Backup / restore of the browser storage as a .zip (original files + workspace.json). */
 import JSZip from "jszip";
+import { emptyTree, mergeTrees, treeFor } from "../devices";
 import { emptyWorkspace, type StoredFile, type WorkspaceState } from "./db";
 
 const FORMAT = "sfra-analyzer-backup";
@@ -59,6 +60,7 @@ export function mergeWorkspace(cur: WorkspaceState, inc: WorkspaceState): Worksp
     traceColors: { ...cur.traceColors, ...inc.traceColors },
     fileRoles: { ...cur.fileRoles, ...inc.fileRoles },
     customRules: inc.customRules ?? cur.customRules,
+    devices: mergeTrees(cur.devices ?? emptyTree(), inc.devices ?? emptyTree()),
   };
 }
 
@@ -84,6 +86,7 @@ export function workspaceFor(ws: WorkspaceState, groupKeys: string[], shas: Set<
     traceColors: pick(ws.traceColors, ofFile),
     fileRoles: pick(ws.fileRoles, (k) => shas.has(k)),
     customRules: null,
+    devices: treeFor(ws.devices ?? emptyTree(), groupKeys),
   };
 }
 

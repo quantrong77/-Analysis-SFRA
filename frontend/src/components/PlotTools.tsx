@@ -1,9 +1,9 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { fmtHz } from "../core/quality";
 import { partitionFills } from "../charts/figures";
 import { fmtHzShort } from "../core/quality";
 import { frequencyPartitions, type Standards } from "../core/standards";
-import ZoneInfo from "./ZoneInfo";
+import { hasZoneNotes, ZoneTip } from "./ZoneInfo";
 
 interface Props {
   std: Standards;
@@ -271,16 +271,176 @@ function ZoomControls({ p, zones }: { p: Props; zones: { key: string; label: str
  * The analysis area: plot settings (left) and the influence of the frequency zones (right), two
  * columns of the same height, above the plots, all in one frame.
  */
+const PANEL_KEY = "sfra.plotPanel";
+
+/** Settings column and zone notes, remembered in this browser */
+function usePanelPrefs(): [{ settings: boolean; zones: boolean }, (p: { settings: boolean; zones: boolean }) => void] {
+  const [prefs, setPrefs] = useState(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(PANEL_KEY) ?? "null");
+      return { settings: v?.settings === true, zones: v?.zones === true };
+    } catch {
+      return { settings: false, zones: false };
+    }
+  });
+  const save = (p: { settings: boolean; zones: boolean }) => {
+    setPrefs(p);
+    try {
+      localStorage.setItem(PANEL_KEY, JSON.stringify(p));
+    } catch {
+      /* not remembered: both off next time */
+    }
+  };
+  return [prefs, save];
+}
+
+const GearIcon = (
+  <svg viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+    <circle cx="16" cy="7" r="2" />
+    <circle cx="10" cy="17" r="2" />
+  </svg>
+);
+const ZoneIcon = (
+  <svg viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M4 20V6M10 20V6M16 20V6M20 20V6" opacity=".45" />
+    <rect x="10" y="4" width="6" height="16" rx="1" />
+    <path d="M13 9v.01M13 12v4" />
+  </svg>
+);
+
+/**
+ * Plots of the analysis screens, full width. A right click on them (or the two buttons above them)
+ * opens a menu: the plot settings as a column on the left, and the note of the frequency zone
+ * under the mouse, shown next to the pointer.
+ */
 export function PlotPanel({ tools, hoverF, children }: { tools: Props; hoverF: number | null; children: ReactNode }) {
+  const [prefs, setPrefs] = usePanelPrefs();
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const zonesAvailable = hasZoneNotes(tools.std);
+
+  // the menu closes on a click elsewhere, Escape, scrolling or resizing
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: Event) => {
+      if (e.type === "keydown" && (e as KeyboardEvent).key !== "Escape") return;
+      if (e.type === "mousedown" && menuRef.current?.contains(e.target as Node)) return;
+      setMenu(null);
+    };
+    // attached once the press that opened the menu is over, or that same press would close it
+    const later = setTimeout(() => {
+      window.addEventListener("mousedown", close);
+      window.addEventListener("keydown", close);
+      window.addEventListener("scroll", close, true);
+      window.addEventListener("resize", close);
+      menuRef.current?.querySelector<HTMLElement>("[role=menuitemcheckbox]")?.focus();
+    }, 0);
+    return () => {
+      clearTimeout(later);
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", close);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [menu]);
+
+  const openAt = (x: number, y: number) => {
+    const W = 300;
+    setMenu({ x: Math.min(x, window.innerWidth - W - 8), y: Math.min(y, window.innerHeight - 120) });
+  };
+  // Plotly covers the page with a drag layer once a button is pressed, so the context-menu event
+  // lands on that layer, not on the plot: the menu opens on the right button press instead, and
+  // the browser's own menu that follows is suppressed
+  const onPress = (e: MouseEvent) => {
+    if (e.button !== 2) return;
+    openAt(e.clientX, e.clientY);
+    document.addEventListener("contextmenu", (ev) => ev.preventDefault(), { once: true, capture: true });
+  };
+  // the context-menu key (or Shift+F10) on a focused plot
+  const onContext = (e: MouseEvent) => {
+    e.preventDefault();
+    if (!menu) openAt(e.clientX, e.clientY);
+  };
+  const toggle = (key: "settings" | "zones") => {
+    setPrefs({ ...prefs, [key]: !prefs[key] });
+    setMenu(null);
+  };
+
   return (
-    <section className="analysis-frame" aria-label="Phân tích giản đồ">
-      <div className="plot-head">
-        <PlotTools {...tools} />
-        <div className="zone-col">
-          <ZoneInfo std={tools.std} freq={hoverF} />
+    <section className={prefs.settings ? "analysis-frame with-settings" : "analysis-frame"} aria-label="Phân tích giản đồ">
+      {prefs.settings && (
+        <aside className="settings-col" aria-label="Cài đặt đồ thị">
+          <button type="button" className="link settings-close" onClick={() => setPrefs({ ...prefs, settings: false })}>
+            Ẩn cài đặt
+          </button>
+          <PlotTools {...tools} />
+        </aside>
+      )}
+      <div className="plot-main">
+        <div className="plot-bar">
+          <span className="muted small">Nhấp chuột phải vào giản đồ để mở menu.</span>
+          <span className="plot-bar-tools">
+            <button
+              type="button"
+              className={prefs.settings ? "tool-btn on" : "tool-btn"}
+              aria-pressed={prefs.settings}
+              aria-label="Cài đặt đồ thị"
+              data-tip="Cài đặt đồ thị"
+              onClick={() => toggle("settings")}
+            >
+              {GearIcon}
+            </button>
+            {zonesAvailable && (
+              <button
+                type="button"
+                className={prefs.zones ? "tool-btn on" : "tool-btn"}
+                aria-pressed={prefs.zones}
+                aria-label="Giải thích vùng tần số khi trỏ chuột"
+                data-tip="Giải thích vùng tần số"
+                onClick={() => toggle("zones")}
+              >
+                {ZoneIcon}
+              </button>
+            )}
+          </span>
+        </div>
+        <div
+          className="plot-stage"
+          onMouseDownCapture={onPress}
+          onContextMenu={onContext}
+          onMouseMove={(e) => prefs.zones && setPointer({ x: e.clientX, y: e.clientY })}
+          onMouseLeave={() => setPointer(null)}
+        >
+          {children}
         </div>
       </div>
-      <div className="plot-stage">{children}</div>
+      {prefs.zones && pointer && hoverF !== null && !menu && <ZoneTip std={tools.std} freq={hoverF} x={pointer.x} y={pointer.y} />}
+      {menu && (
+        <div ref={menuRef} className="plot-menu" role="menu" aria-label="Giản đồ" style={{ left: menu.x, top: menu.y }}>
+          <button type="button" role="menuitemcheckbox" aria-checked={prefs.settings} onClick={() => toggle("settings")}>
+            <span className="check-mark" aria-hidden>
+              {prefs.settings ? "✓" : ""}
+            </span>
+            <span>
+              Cài đặt đồ thị
+              <small>Cột bên trái: dải tần, thang, cỡ nét, đỉnh, zoom, màu</small>
+            </span>
+          </button>
+          {zonesAvailable && (
+            <button type="button" role="menuitemcheckbox" aria-checked={prefs.zones} onClick={() => toggle("zones")}>
+              <span className="check-mark" aria-hidden>
+                {prefs.zones ? "✓" : ""}
+              </span>
+              <span>
+                Giải thích vùng tần số
+                <small>Trỏ chuột vào vùng nào thì hiện thông tin vùng đó</small>
+              </span>
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 }

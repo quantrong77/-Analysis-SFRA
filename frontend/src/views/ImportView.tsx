@@ -1,6 +1,8 @@
-import { useMemo, useRef, useState } from "react";
-import { checkTrace, fmtHz } from "../core/quality";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { checkTrace } from "../core/quality";
 import { displayLabel, measurementIdOf, UNKNOWN_DAY, type MeasurementId, type TransformerGroup } from "../core/pairing";
+import type { Identity } from "../App";
+import { locate, PHASES, phaseLabel, type DeviceTree } from "../devices";
 import type { Standards } from "../core/standards";
 import type { Trace } from "../core/types";
 import CsvMapping, { type PendingMapping } from "../components/CsvMapping";
@@ -9,7 +11,7 @@ import { Warnings } from "../components/common";
 import type { CsvProfile } from "../core/parsers";
 import { signatureOf } from "../core/parsers/genericCsv";
 import { canPickFolder } from "../storage/saveFile";
-import { dayKey, sessionLabel, setSessions, type FileRole, type LoadError } from "../workspace";
+import { dayKey, sessionLabel, setSessions, singleSide, type FileRole, type LoadError } from "../workspace";
 
 interface Props {
   std: Standards;
@@ -19,8 +21,11 @@ interface Props {
   busy: boolean;
   /** Frame each file was loaded in (sha256 -> baseline / test) */
   roles: Record<string, FileRole>;
-  /** Load files; `role` when they were dropped in the baseline or the test frame */
-  onFiles: (files: File[], groupKey?: string, role?: FileRole) => void;
+  /**
+   * Load files of one frame into one serial number: `groupKey`, or (none chosen) the serial number
+   * most of the files carry, which then joins the device register
+   */
+  onFiles: (files: File[], groupKey?: string, role?: FileRole, merge?: boolean) => void;
   onSaveGroup: (groupKey: string) => void;
   onSaveAll: () => void;
   onDeleteGroup: (groupKey: string) => void;
@@ -38,6 +43,15 @@ interface Props {
   onCompare: (groupKey: string) => void;
   /** Open the Bode plots and DL/T 911 analysis of one paired measurement */
   onPlot: (groupKey: string, rowKey: string) => void;
+  /** Transformer shown (the one in work across the app) */
+  activeKey: string | null;
+  onSelect: (groupKey: string) => void;
+  /** name and location of each transformer (from the device register) */
+  identity: Record<string, Identity>;
+  /** device register: where the files of each serial number belong */
+  devices: DeviceTree;
+  /** open the device register, to declare substations, equipment, phases and serial numbers */
+  onDevices: () => void;
   pending: PendingMapping[];
   onMap: (profile: CsvProfile, item: PendingMapping) => void;
   onSkipPending: (item: PendingMapping) => void;
@@ -205,124 +219,7 @@ function MeasurementFields({ t, onSet }: { t: Trace; onSet: (m: MeasurementId | 
   );
 }
 
-/** Serial number of a whole group; entering another loaded transformer's number merges the two. */
-function SerialEdit({ g, files, others, onApply }: { g: TransformerGroup; files: Trace[]; others: string[]; onApply: (key: string) => void }) {
-  const [value, setValue] = useState(g.key);
-  const edited = [...new Set(files.map((t) => t.transformerKeyOriginal).filter(Boolean))];
-  const next = value.trim();
-  const merge = others.includes(next);
-  return (
-    <form
-      className="group-field serial-edit"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (next && next !== g.key) onApply(next);
-      }}
-    >
-      <div className="control-row">
-        <label className="field">
-          <span>Số chế tạo</span>
-          <input className="tx-input" list="tx-keys" value={value} onChange={(e) => setValue(e.target.value)} />
-        </label>
-        <button type="submit" disabled={!next || next === g.key}>
-          {merge ? "Gộp vào máy này" : "Đổi số chế tạo"}
-        </button>
-      </div>
-      {edited.length > 0 && (
-        <span className="muted small">
-          Đã sửa, trong file ghi {edited.join(", ")}.{" "}
-          <button type="button" className="link" onClick={() => onApply("")}>
-            Khôi phục
-          </button>
-        </span>
-      )}
-      {merge && <span className="muted small">Các file sẽ thành kỳ đo của máy {next} và được ghép cặp với các file của máy đó.</span>}
-    </form>
-  );
-}
-
 const ACCEPT = ".csv,.sfra,.frax,.xml,.txt,.dat";
-
-/** Add a group from files, save one group or all of them as packages, open saved packages. */
-function GroupBar(p: {
-  groups: TransformerGroup[];
-  busy: boolean;
-  notice: string;
-  onFiles: (files: File[], groupKey?: string) => void;
-  onSaveAll: () => void;
-  onRestore: (packages: File[]) => void;
-}) {
-  const [name, setName] = useState("");
-  const addInput = useRef<HTMLInputElement>(null);
-  const openInput = useRef<HTMLInputElement>(null);
-  const exists = p.groups.some((g) => g.key === name.trim());
-  return (
-    <section className="group-bar" aria-label="Nhóm đo">
-      <div className="group-bar-row">
-        <form
-          className="group-add"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (name.trim()) addInput.current?.click();
-          }}
-        >
-          <label className="field">
-            <span>Thêm nhóm (số chế tạo hoặc tên máy)</span>
-            <input list="tx-keys" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ví dụ: MBA T1" />
-          </label>
-          <button type="submit" disabled={!name.trim() || p.busy}>
-            {exists ? "Thêm file vào nhóm…" : "Chọn file cho nhóm mới…"}
-          </button>
-          <input
-            ref={addInput}
-            type="file"
-            multiple
-            accept={ACCEPT}
-            hidden
-            onChange={(e) => {
-              const files = Array.from(e.target.files ?? []);
-              if (files.length) {
-                p.onFiles(files, name.trim());
-                setName("");
-              }
-              e.target.value = "";
-            }}
-          />
-        </form>
-        <div className="row gap wrap">
-          <button onClick={p.onSaveAll} disabled={!p.groups.length || p.busy}>
-            {canPickFolder() ? "Lưu tất cả nhóm vào thư mục…" : "Lưu tất cả nhóm (.zip)"}
-          </button>
-          <button onClick={() => openInput.current?.click()} disabled={p.busy}>
-            Mở nhóm đã lưu (.zip)…
-          </button>
-          <input
-            ref={openInput}
-            type="file"
-            multiple
-            accept=".zip"
-            hidden
-            onChange={(e) => {
-              const files = Array.from(e.target.files ?? []);
-              if (files.length) p.onRestore(files);
-              e.target.value = "";
-            }}
-          />
-        </div>
-      </div>
-      <p className="muted small">
-        Mỗi nhóm lưu thành một file .zip gồm file đo gốc và các chỉnh sửa (ngày đo, phép đo, số chế tạo, kỳ đã chọn). Mở lại file
-        đó ở phiên khác hoặc máy khác để tiếp tục; có thể kéo thả file .zip vào ô nhập file.
-        {canPickFolder() ? "" : " Trình duyệt này không hỗ trợ chọn thư mục, các nhóm được lưu chung một file .zip."}
-      </p>
-      {p.notice && (
-        <p className="notice" role="status">
-          {p.notice}
-        </p>
-      )}
-    </section>
-  );
-}
 
 const FRAME_TEXT: Record<FileRole, { step: string; title: string; hint: string; empty: string }> = {
   baseline: {
@@ -364,20 +261,34 @@ function UndatedForm({ files, onSetDates }: { files: Trace[]; onSetDates: (edits
   );
 }
 
+/** Files of one side of the comparison for a transformer: the session's files, and files of that frame still without a date */
+function sideFiles(g: TransformerGroup, traces: Trace[], roles: Record<string, FileRole>, role: FileRole) {
+  const list = traces.filter((t) => t.transformerKey === g.key);
+  const side = singleSide(g);
+  // one session only: it belongs to the side its files were loaded on
+  const session = side ? (side === role ? g.testSession : null) : role === "baseline" ? g.baselineSession : g.testSession;
+  const files = session && session !== UNKNOWN_DAY ? list.filter((t) => dayKey(t.testDate) === session) : [];
+  const undated = list.filter((t) => !t.testDate && roles[t.sha256] === role);
+  return { session, files, undated };
+}
+
 /**
- * Loading frame for one side of the comparison: its own drop zone, then what it holds per
- * transformer (day of the session, number of curves, files), with the session date editable.
+ * Loading frame for one side of the comparison: its own drop zone, then what it holds for the
+ * transformer in view (day of the session, number of curves, files), with the session date editable.
  */
 function LoadFrame(p: {
   role: FileRole;
   busy: boolean;
-  groups: TransformerGroup[];
+  group: TransformerGroup | null;
   traces: Trace[];
   roles: Record<string, FileRole>;
-  onFiles: (files: File[], groupKey?: string, role?: FileRole) => void;
+  /** files picked or dropped in this frame */
+  onLoad: (files: File[]) => void;
   onRestore: (packages: File[]) => void;
   onSetDates: (edits: [string, Date | null][]) => void;
   onRemove: (traceId: string) => void;
+  /** no device chosen: loading creates one from the files */
+  fresh: boolean;
 }) {
   const [drag, setDrag] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -388,21 +299,11 @@ function LoadFrame(p: {
     const files = Array.from(list).filter((f) => /\.(csv|sfra|frax|xml|txt|dat)$/i.test(f.name));
     // saved group packages hold both sides: they are opened as they were saved
     const packages = Array.from(list).filter((f) => /\.zip$/i.test(f.name));
-    if (files.length) p.onFiles(files, undefined, p.role);
+    if (files.length) p.onLoad(files);
     if (packages.length) p.onRestore(packages);
   };
-  const entries = p.groups
-    .map((g) => {
-      const list = p.traces.filter((t) => t.transformerKey === g.key);
-      const session = p.role === "baseline" ? g.baselineSession : g.testSession;
-      // one session only: it belongs to the frame its files were loaded in
-      const single = g.baselineSession === g.testSession;
-      const files =
-        session === UNKNOWN_DAY ? [] : list.filter((t) => dayKey(t.testDate) === session && (!single || p.roles[t.sha256] === p.role));
-      const undated = list.filter((t) => !t.testDate && p.roles[t.sha256] === p.role);
-      return { g, session, files, undated };
-    })
-    .filter((e) => e.files.length || e.undated.length);
+  const e = p.group ? sideFiles(p.group, p.traces, p.roles, p.role) : null;
+  const has = e && (e.files.length > 0 || e.undated.length > 0);
   return (
     <section className={`load-frame ${p.role}`} aria-labelledby={`frame-${p.role}`}>
       <div className="frame-head">
@@ -416,15 +317,15 @@ function LoadFrame(p: {
       </div>
       <div
         className={`dropzone compact${drag ? " drag" : ""}`}
-        onDragOver={(e) => {
-          e.preventDefault();
+        onDragOver={(ev) => {
+          ev.preventDefault();
           setDrag(true);
         }}
         onDragLeave={() => setDrag(false)}
-        onDrop={(e) => {
-          e.preventDefault();
+        onDrop={(ev) => {
+          ev.preventDefault();
           setDrag(false);
-          take(e.dataTransfer.files);
+          take(ev.dataTransfer.files);
         }}
       >
         <div>
@@ -438,82 +339,299 @@ function LoadFrame(p: {
             </button>
           </div>
         </div>
-        <input ref={fileInput} type="file" multiple accept={ACCEPT} hidden onChange={(e) => take(e.target.files)} />
+        <input ref={fileInput} type="file" multiple accept={ACCEPT} hidden onChange={(ev) => take(ev.target.files)} />
         <input
           ref={dirInput}
           type="file"
           hidden
           // @ts-expect-error non-standard but supported by Chromium, Edge, Firefox
           webkitdirectory=""
-          onChange={(e) => take(e.target.files)}
+          onChange={(ev) => take(ev.target.files)}
         />
       </div>
-      {entries.length === 0 ? (
-        <p className="muted small frame-empty">{text.empty}</p>
+      {!has || !e ? (
+        <p className="muted small frame-empty">
+          {p.group || !p.fresh ? text.empty : "Thiết bị mới được tạo theo trạm, thiết bị, pha, số chế tạo ghi trong file nạp vào."}
+        </p>
       ) : (
-        entries.map((e) => (
-          <div key={e.g.key} className="frame-group">
-            <div className="frame-group-head">
-              <strong>Máy {e.g.key}</strong>
-              {e.files.length > 0 && (
-                <span>
-                  Ngày đo {sessionLabel(e.session)}, {e.files.length} đường đo
-                </span>
-              )}
-              {e.files.length > 0 && <SessionDateEdit key={e.session} session={e.session} files={e.files} onSetDate={p.onSetDates} />}
-            </div>
-            {e.undated.length > 0 && <UndatedForm files={e.undated} onSetDates={p.onSetDates} />}
-            {e.files.length > 0 && (
-              <details>
-                <summary>Danh sách ({e.files.length})</summary>
-                <ul className="frame-files">
-                  {e.files.map((t) => (
-                    <li key={t.id}>
-                      <span className="frame-file-label">
-                        {t.index !== null ? `${t.index} ` : ""}
-                        {displayLabel(t)}
-                      </span>
-                      <span className="file-name">{t.sourceName}</span>
-                      <button type="button" className="link" onClick={() => p.onRemove(t.id)}>
-                        Bỏ
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </details>
+        <div className="frame-group">
+          <dl className="side-info">
+            {e.files.length > 0 && e.session && (
+              <div>
+                <dt>Ngày đo</dt>
+                <dd>
+                  <strong>{sessionLabel(e.session)}</strong>
+                  <SessionDateEdit key={e.session} session={e.session} files={e.files} onSetDate={p.onSetDates} />
+                </dd>
+              </div>
             )}
-          </div>
-        ))
+            {e.files.length > 0 && (
+              <div>
+                <dt>Đường đo</dt>
+                <dd>{e.files.length}</dd>
+              </div>
+            )}
+            {(() => {
+              const written = [...new Set([...e.files, ...e.undated].map((t) => t.transformerKeyOriginal).filter(Boolean))];
+              return written.length ? (
+                <div>
+                  <dt>Trong file ghi</dt>
+                  <dd className="muted small">SCT {written.join(", ")}, đã gán vào thiết bị đang chọn</dd>
+                </div>
+              ) : null;
+            })()}
+          </dl>
+          {e.undated.length > 0 && <UndatedForm files={e.undated} onSetDates={p.onSetDates} />}
+          {e.files.length > 0 && (
+            <details>
+              <summary>Danh sách ({e.files.length})</summary>
+              <ul className="frame-files">
+                {e.files.map((t) => (
+                  <li key={t.id}>
+                    <span className="frame-file-label">
+                      {t.index !== null ? `${t.index} ` : ""}
+                      {displayLabel(t)}
+                    </span>
+                    <span className="file-name">{t.sourceName}</span>
+                    <button type="button" className="link" onClick={() => p.onRemove(t.id)}>
+                      Bỏ
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
       )}
     </section>
   );
 }
 
+/** How far a transformer is from a comparison: what each side holds and how many rows are paired */
+function groupStatus(g: TransformerGroup) {
+  const paired = g.rows.filter((r) => r.baselineId && r.testId && r.baselineId !== r.testId).length;
+  const hasBase = g.rows.some((r) => r.baselineId);
+  const hasTest = g.rows.some((r) => r.testId);
+  const tone = paired && paired === g.rows.length ? "ok" : paired ? "part" : "none";
+  const text = !hasBase ? "Thiếu baseline" : !hasTest ? "Thiếu lần đo" : `${paired}/${g.rows.length} cặp`;
+  return { paired, hasBase, hasTest, tone, text };
+}
+
+const NEW_FROM_FILE = "__new__";
+
+/**
+ * The device the files go to, chosen in the register (substation, equipment, phase, serial number),
+ * added here on the spot, or created from what the files say. Only its files are shown below.
+ */
+function TargetPicker(p: {
+  tree: DeviceTree;
+  groups: TransformerGroup[];
+  target: string | null;
+  fresh: boolean;
+  onSelect: (key: string) => void;
+  onFresh: () => void;
+  /** open the device register to declare a device */
+  onDevices: () => void;
+}) {
+  const loose = p.groups.filter((g) => !p.tree.units.some((u) => u.serial === g.key));
+  const g = p.groups.find((x) => x.key === p.target);
+  const s = g ? groupStatus(g) : null;
+  const at = p.target ? locate(p.tree, p.target) : null;
+  return (
+    <section className="target-bar" aria-label="Thiết bị nhận file">
+      <div className="target-row">
+        <span className="step" aria-hidden="true">
+          0
+        </span>
+        <label className="field">
+          <span>Thiết bị nhận file</span>
+          <select
+            value={p.fresh ? NEW_FROM_FILE : (p.target ?? "")}
+            onChange={(e) => (e.target.value === NEW_FROM_FILE ? p.onFresh() : p.onSelect(e.target.value))}
+          >
+            {!p.target && !p.fresh && <option value="">— chọn thiết bị —</option>}
+            {p.tree.stations.map((st) => (
+              <optgroup key={st.id} label={st.name}>
+                {p.tree.equipment
+                  .filter((e) => e.stationId === st.id)
+                  .flatMap((e) =>
+                    p.tree.units
+                      .filter((u) => u.equipmentId === e.id)
+                      .sort((a, b) => PHASES.indexOf(a.phase) - PHASES.indexOf(b.phase))
+                      .map((u) => (
+                        <option key={u.serial} value={u.serial}>
+                          {e.name}, {phaseLabel(u.phase)}, SCT {u.serial}
+                        </option>
+                      )),
+                  )}
+              </optgroup>
+            ))}
+            {loose.length > 0 && (
+              <optgroup label="Chưa có trong cây thiết bị">
+                {loose.map((x) => (
+                  <option key={x.key} value={x.key}>
+                    SCT {x.key}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <option value={NEW_FROM_FILE}>+ Thiết bị mới, lấy từ thông tin trong file</option>
+          </select>
+        </label>
+        <button type="button" className="link" onClick={p.onDevices}>
+          Khai báo thiết bị, pha ở mục Thiết bị
+        </button>
+      </div>
+      {p.fresh ? (
+        <p className="target-path">Các file nạp lần tới tạo một thiết bị mới theo trạm, tên thiết bị, pha và số chế tạo ghi trong file.</p>
+      ) : (
+        p.target && (
+          <p className="target-path">
+            {at ? `${at.station.name} › ${at.equipment.name} › ${phaseLabel(at.unit.phase)} › SCT ${p.target}` : `SCT ${p.target}`}
+            <span className={`target-state ${s?.tone ?? "none"}`}>{s ? s.text : "Chưa có file"}</span>
+          </p>
+        )
+      )}
+      <p className="muted small">
+        Mọi file nạp ở khung 1 và khung 2 vào đúng thiết bị này, không theo số chế tạo, pha ghi trong file. Bảng bên dưới chỉ hiện file của thiết bị
+        này.
+      </p>
+    </section>
+  );
+}
+
+/** "Name, location" of a transformer, the name left out when it is only the serial number */
+const identityLine = (key: string, id?: Identity) => {
+  const name = id?.name && id.name !== key ? id.name : "";
+  const place = id?.place || (name ? "chưa ghi vị trí" : "Chưa ghi vị trí");
+  return [name, place].filter(Boolean).join(", ");
+};
+
+type Problem = "missing-base" | "missing-test" | "same" | "quality" | null;
+
 export default function ImportView(p: Props) {
   const byId = useMemo(() => new Map(p.traces.map((t) => [t.id, t])), [p.traces]);
+  // "new from the files": the next load creates its device; any choice of device ends it
+  const [fresh, setFresh] = useState(false);
+  // the serial number chosen may have no file yet (declared in the device register)
+  const declared = !!p.activeKey && p.devices.units.some((u) => u.serial === p.activeKey);
+  const g = fresh ? null : (p.groups.find((x) => x.key === p.activeKey) ?? (declared ? null : (p.groups[0] ?? null)));
+  const target = fresh ? null : (g?.key ?? (declared ? p.activeKey : null));
+  const [editing, setEditing] = useState<Set<string>>(new Set());
+  const [onlyProblems, setOnlyProblems] = useState(false);
+  const openInput = useRef<HTMLInputElement>(null);
+  // the transformer shown is remembered by name, so it stays in view when the list order changes
+  useEffect(() => {
+    if (g && p.activeKey !== g.key) p.onSelect(g.key);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [g?.key, p.activeKey]);
+  // the files loaded "as a new device" made one and selected it
+  const lastActive = useRef(p.activeKey);
+  useEffect(() => {
+    if (fresh && p.activeKey && p.activeKey !== lastActive.current) setFresh(false);
+    lastActive.current = p.activeKey;
+  }, [p.activeKey, fresh]);
+
   const frame = (role: FileRole) => (
     <LoadFrame
+      fresh={fresh || !target}
       role={role}
       busy={p.busy}
-      groups={p.groups}
+      group={g}
       traces={p.traces}
       roles={p.roles}
-      onFiles={p.onFiles}
+      onLoad={(files) => p.onFiles(files, target ?? undefined, role, true)}
       onRestore={p.onRestore}
       onSetDates={p.onSetDates}
       onRemove={p.onRemove}
     />
   );
+  const updateGroup = (next: TransformerGroup) => p.onGroups(p.groups.map((x) => (x.key === next.key ? next : x)));
 
-  const updateGroup = (g: TransformerGroup) => p.onGroups(p.groups.map((x) => (x.key === g.key ? g : x)));
+  const list = g ? p.traces.filter((t) => t.transformerKey === g.key) : [];
+  const status = g ? groupStatus(g) : null;
+  const side = g ? singleSide(g) : null;
+  // both frames used, but their files carry the same day: sessions are told apart by day only
+  const sameDay =
+    !!g && !!side && list.some((t) => p.roles[t.sha256] === "baseline") && list.some((t) => p.roles[t.sha256] === "test");
+
+  const rows = (g?.rows ?? []).map((r) => {
+    const base = r.baselineId ? byId.get(r.baselineId) : undefined;
+    const test = r.testId ? byId.get(r.testId) : undefined;
+    const warns = [
+      ...(base ? checkTrace(base, p.std).map((w) => ({ ...w, message: `Baseline: ${w.message}` })) : []),
+      ...(test ? checkTrace(test, p.std).map((w) => ({ ...w, message: `Lần đo: ${w.message}` })) : []),
+    ].filter((w) => w.severity === "warning");
+    const problem: Problem = !base ? "missing-base" : !test ? "missing-test" : base.id === test.id ? "same" : warns.length ? "quality" : null;
+    return { r, base, test, warns, problem };
+  });
+  const problems = rows.filter((x) => x.problem).length;
+  // with one side missing every row is a problem: the filter would show the same table
+  const filtering = onlyProblems && problems > 0 && problems < rows.length;
+  const shown = filtering ? rows.filter((x) => x.problem) : rows;
+
+  const toggleEdit = (key: string) =>
+    setEditing((s) => {
+      const n = new Set(s);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      return n;
+    });
 
   return (
-    <div className="view">
-      <h1>Nhập dữ liệu</h1>
-      <p className="muted">
-        File được đọc và tính toán ngay trong trình duyệt, không tải lên máy chủ. Hỗ trợ: FRA Data v2.0 (.csv), Doble
-        SFRA (.sfra), Megger FRAX (.frax và .csv, nhiều phép đo trong một file).
+    <div className="view import-view">
+      <header className="view-head split">
+        <div>
+          <h1>Nhập dữ liệu</h1>
+          <p className="lede">
+            Chọn thiết bị (bước 0), nạp file baseline ở khung 1, file lần đo ở khung 2, kiểm tra các cặp ở bước 3 rồi tính. File được đọc ngay trong trình
+            duyệt, không tải lên máy chủ.
+          </p>
+        </div>
+        <div className="row gap wrap">
+          <button onClick={() => openInput.current?.click()} disabled={p.busy}>
+            Mở nhóm đã lưu (.zip)…
+          </button>
+          {p.groups.length > 1 && (
+            <button onClick={p.onSaveAll} disabled={p.busy}>
+              {canPickFolder() ? "Lưu tất cả nhóm vào thư mục…" : "Lưu tất cả nhóm (.zip)"}
+            </button>
+          )}
+          <input
+            ref={openInput}
+            type="file"
+            multiple
+            accept=".zip"
+            hidden
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? []);
+              if (files.length) p.onRestore(files);
+              e.target.value = "";
+            }}
+          />
+        </div>
+      </header>
+      <p className="muted small formats">
+        Đọc được: FRA Data v2.0 (.csv), Doble SFRA (.sfra), Megger FRAX (.frax và .csv, nhiều phép đo trong một file), CSV khác (ánh xạ cột một lần).
       </p>
+      {p.notice && (
+        <p className="notice" role="status">
+          {p.notice}
+        </p>
+      )}
+
+      <TargetPicker
+        tree={p.devices}
+        groups={p.groups}
+        target={target}
+        fresh={fresh || !target}
+        onSelect={(k) => {
+          setFresh(false);
+          p.onSelect(k);
+        }}
+        onFresh={() => setFresh(true)}
+        onDevices={p.onDevices}
+      />
 
       <div className="load-frames">
         {frame("baseline")}
@@ -525,8 +643,8 @@ export default function ImportView(p: Props) {
         <div className="view">
           <h2>Cần ánh xạ cột ({p.pending.length} file)</h2>
           <p className="muted">
-            Không nhận dạng chắc chắn các cột của file CSV dưới đây (đặc tả mục 4.2). Chọn cột và đơn vị, đặt tên hồ sơ hãng; hồ
-            sơ được lưu và tự áp dụng cho các file cùng dòng tiêu đề lần sau.
+            Không nhận dạng chắc chắn các cột của file CSV dưới đây (đặc tả mục 4.2). Chọn cột và đơn vị, đặt tên hồ sơ hãng; hồ sơ được lưu và tự áp
+            dụng cho các file cùng dòng tiêu đề lần sau.
           </p>
           <CsvMapping
             key={p.pending[0].filename}
@@ -556,48 +674,31 @@ export default function ImportView(p: Props) {
           <span className="step" aria-hidden="true">
             3
           </span>
-          <div>
-            <h2 id="frame-pairs">Chọn cặp đo để so sánh</h2>
+          <div className="pair-head-text">
+            <h2 id="frame-pairs">Kiểm tra cặp đo{g ? `: máy ${g.key}` : ""}</h2>
             <p className="muted small">
-              App ghép cặp file baseline với file lần đo theo STT và ký hiệu phép đo. Kiểm tra từng dòng, chọn lại file nếu cần, rồi
-              bấm Xác nhận và tính.
+              {g && status
+                ? `${identityLine(g.key, p.identity[g.key])}. App ghép file baseline với file lần đo theo STT và ký hiệu phép đo.`
+                : target
+                  ? `Chưa có file cho số chế tạo ${target}. Nạp file ở khung 1 và khung 2, các cặp đo sẽ hiện ở đây.`
+                  : "Nạp file ở khung 1 và khung 2, các cặp đo sẽ hiện ở đây."}
             </p>
           </div>
+          {status && status.hasBase && status.hasTest && (
+            <span className={`pair-summary ${status.tone}`}>
+              {status.paired}/{g!.rows.length} cặp ghép đủ
+            </span>
+          )}
         </div>
-        <GroupBar groups={p.groups} busy={p.busy} notice={p.notice} onFiles={p.onFiles} onSaveAll={p.onSaveAll} onRestore={p.onRestore} />
-        {p.groups.length === 0 && <p className="muted frame-empty">Nạp file ở khung 1 và khung 2, các cặp đo sẽ hiện ở đây.</p>}
 
-        {p.groups.map((g) => {
-          const list = p.traces.filter((t) => t.transformerKey === g.key);
-          // both frames used, but their files carry the same day: sessions are told apart by day only
-          const sameDay =
-            g.baselineSession === g.testSession &&
-            list.some((t) => p.roles[t.sha256] === "baseline") &&
-            list.some((t) => p.roles[t.sha256] === "test");
-          const paired = g.rows.filter((r) => r.baselineId && r.testId && r.baselineId !== r.testId).length;
-          const unpaired = g.rows.filter((r) => !(r.baselineId && r.testId));
-          return (
-            <section key={g.key} className="panel">
-              <h2>Máy biến áp {g.key}</h2>
-              <p className="muted">
-                {g.locations.join(", ") || "Chưa ghi vị trí"}. {list.length} đường đo trong {g.sessions.length} kỳ đo.
-              </p>
-              {/* identity and the two sessions compared, label above each field; actions on the row below */}
+        {g && (
+          <>
+            {g.sessions.length > 2 && (
               <div className="group-fields">
-                <SerialEdit
-                  key={g.key}
-                  g={g}
-                  files={list}
-                  others={p.groups.map((x) => x.key).filter((k) => k !== g.key)}
-                  onApply={(k) => p.onSetTransformer([...new Set(list.map((t) => t.sha256))], k, g.key)}
-                />
                 <div className="group-field">
                   <label className="field">
                     <span>Baseline (kỳ cơ sở)</span>
-                    <select
-                      value={g.baselineSession}
-                      onChange={(e) => updateGroup(setSessions(g, p.traces, e.target.value, g.testSession))}
-                    >
+                    <select value={g.baselineSession} onChange={(e) => updateGroup(setSessions(g, p.traces, e.target.value, g.testSession))}>
                       {g.sessions.map((s) => (
                         <option key={s} value={s}>
                           {sessionLabel(s)}
@@ -609,10 +710,7 @@ export default function ImportView(p: Props) {
                 <div className="group-field">
                   <label className="field">
                     <span>Lần đo cần đánh giá</span>
-                    <select
-                      value={g.testSession}
-                      onChange={(e) => updateGroup(setSessions(g, p.traces, g.baselineSession, e.target.value))}
-                    >
+                    <select value={g.testSession} onChange={(e) => updateGroup(setSessions(g, p.traces, g.baselineSession, e.target.value))}>
                       {g.sessions.map((s) => (
                         <option key={s} value={s}>
                           {sessionLabel(s)}
@@ -621,96 +719,88 @@ export default function ImportView(p: Props) {
                     </select>
                   </label>
                 </div>
+                <p className="muted small">Máy có {g.sessions.length} kỳ đo: chọn hai kỳ cần so.</p>
               </div>
-              <div className="group-actions">
-                <button className="primary" disabled={!paired} onClick={() => p.onAnalyze(g.key)}>
-                  Xác nhận và tính ({paired} cặp)
-                </button>
-                <button onClick={() => p.onSaveGroup(g.key)} disabled={p.busy}>
-                  Lưu nhóm (.zip)
-                </button>
-                <button className="danger push-end" onClick={() => p.onDeleteGroup(g.key)} disabled={p.busy}>
-                  Xóa nhóm
-                </button>
-              </div>
-              {sameDay && (
-                <p className="note">
-                  File ở khung baseline và khung lần đo cùng ngày đo {sessionLabel(g.testSession)}. App phân kỳ đo theo ngày, nên cần
-                  sửa ngày đo của một bên (nút Sửa ngày ở khung 1 hoặc khung 2).
+            )}
+
+            {sameDay && (
+              <p className="note">
+                File ở khung 1 và khung 2 cùng ngày đo {sessionLabel(g.testSession)}. App phân kỳ đo theo ngày, nên cần sửa ngày đo của một bên (nút Sửa ngày
+                ở khung 1 hoặc khung 2).
+              </p>
+            )}
+            {!sameDay && side && (
+              <div className="note">
+                <p>
+                  {side === "test"
+                    ? `Máy ${g.key} mới có lần đo ${sessionLabel(g.testSession)}, chưa có baseline. Nạp file của kỳ trước (cùng số chế tạo) ở khung 1.`
+                    : `Máy ${g.key} mới có baseline ${sessionLabel(g.testSession)}. Nạp file lần đo cần đánh giá ở khung 2.`}
                 </p>
-              )}
-              {!sameDay && g.sessions.length < 2 && (
-                <div className="note">
-                  <p>
-                    Máy này mới có một kỳ đo ({sessionLabel(g.testSession).replace(/^\((.*)\)$/, "$1")}), chưa có baseline để đánh giá theo DL/T 911. Baseline là
-                    file của một ngày đo khác, cùng số chế tạo {g.serialNumber || g.key}.
-                  </p>
-                  <ul>
-                    <li>Nạp file của kỳ trước ở khung 1 (baseline).</li>
-                    {g.rows.some((r) => r.candidates.length > 1) && (
-                      <li>
-                        Có phép đo gồm nhiều file trong cùng ngày, app chỉ dùng file mới nhất. Nếu một file thuộc kỳ trước, sửa cột Ngày đo của
-                        file đó trong mục Danh sách file đã nạp.
-                      </li>
-                    )}
-                    {p.groups.length > 1 && (
-                      <li>
-                        Nếu file kỳ trước ghi số chế tạo khác, sửa số chế tạo ở trên (cả nhóm) hoặc cột MBA trong mục Danh sách file đã
-                        nạp (từng file).
-                      </li>
-                    )}
-                    <li>
-                      Khi chưa có baseline, có thể{" "}
-                      <button className="link" onClick={() => p.onCompare(g.key)}>
-                        so sánh tham khảo giữa các pha
-                      </button>
-                      .
-                    </li>
-                  </ul>
-                </div>
-              )}
+                <ul>
+                  {p.groups.length > 1 && <li>File kỳ kia ghi số chế tạo khác: đổi hoặc gộp số chế tạo trong mục Công cụ của máy này bên dưới.</li>}
+                  {g.rows.some((r) => r.candidates.length > 1) && (
+                    <li>Một phép đo có nhiều file cùng ngày: app dùng file mới nhất. File thuộc kỳ khác thì sửa ngày đo trong danh sách file bên dưới.</li>
+                  )}
+                  <li>
+                    Chưa có baseline vẫn có thể{" "}
+                    <button className="link" onClick={() => p.onCompare(g.key)}>
+                      so sánh tham khảo giữa các pha
+                    </button>
+                    .
+                  </li>
+                </ul>
+              </div>
+            )}
 
-              {/* files without a date that were loaded through a frame are dated there */}
-              <MeasurementTimes g={g} list={list.filter((t) => t.testDate || !p.roles[t.sha256])} onSetDate={p.onSetDate} />
+            {/* files without a date that were not loaded through a frame are dated here */}
+            <MeasurementTimes g={g} list={list.filter((t) => t.testDate || !p.roles[t.sha256])} onSetDate={p.onSetDate} />
 
-              <div className="table-wrap">
-                <table className="grid fit-selects">
-                  <thead>
-                    <tr>
-                      <th>STT</th>
-                      <th>Phép đo</th>
-                      <th>File baseline</th>
-                      <th>File lần đo</th>
-                      <th>Số điểm</th>
-                      <th>Dải tần</th>
-                      <th>Cảnh báo chất lượng</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {g.rows.map((r) => {
-                      const test = r.testId ? byId.get(r.testId) : undefined;
-                      const base = r.baselineId ? byId.get(r.baselineId) : undefined;
-                      const pick = (field: "baselineId" | "testId", id: string) => {
-                        if (id && !r.candidates.includes(id)) {
-                          // a file of another measurement: give it this row's STT, label and configuration
-                          const ref = r.candidates.map((c) => byId.get(c)).find(Boolean);
-                          if (ref) p.onSetMeasurement(id, measurementIdOf(ref));
-                          return;
-                        }
-                        updateGroup({
-                          ...g,
-                          rows: g.rows.map((x) => (x.key === r.key ? { ...x, [field]: id || null } : x)),
-                        });
-                      };
-                      const sel = (field: "baselineId" | "testId", cur?: Trace) => {
-                        const session = field === "baselineId" ? g.baselineSession : g.testSession;
-                        const others = list.filter((t) => dayKey(t.testDate) === session && !r.candidates.includes(t.id));
-                        return (
-                          <select value={cur?.id ?? ""} title={cur?.sourceName} onChange={(e) => pick(field, e.target.value)}>
-                            <option value="">— không có —</option>
-                            {/* files just removed are skipped until the groups are rebuilt */}
-                            {r.candidates.filter((id) => byId.has(id)).map((id) => {
+            {problems > 0 && problems < rows.length && (
+              <label className="check pair-filter">
+                <input type="checkbox" checked={onlyProblems} onChange={(e) => setOnlyProblems(e.target.checked)} />
+                Chỉ hiện {problems} dòng cần xem lại
+              </label>
+            )}
+            <div className="table-wrap">
+              <table className="grid pair-table">
+                <thead>
+                  <tr>
+                    <th className="num">STT</th>
+                    <th>Phép đo</th>
+                    <th>Baseline</th>
+                    <th>Lần đo</th>
+                    <th>Trạng thái</th>
+                    <th>
+                      <span className="visually-hidden">Thao tác</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map(({ r, base, test, warns, problem }) => {
+                    const open = editing.has(r.key);
+                    const pick = (field: "baselineId" | "testId", id: string) => {
+                      if (id && !r.candidates.includes(id)) {
+                        // a file of another measurement: give it this row's STT, label and configuration
+                        const ref = r.candidates.map((c) => byId.get(c)).find(Boolean);
+                        if (ref) p.onSetMeasurement(id, measurementIdOf(ref));
+                        return;
+                      }
+                      updateGroup({ ...g, rows: g.rows.map((x) => (x.key === r.key ? { ...x, [field]: id || null } : x)) });
+                    };
+                    const sel = (field: "baselineId" | "testId", cur?: Trace) => {
+                      const session = field === "baselineId" ? g.baselineSession : g.testSession;
+                      const others = list.filter((t) => dayKey(t.testDate) === session && !r.candidates.includes(t.id));
+                      return (
+                        <select
+                          aria-label={field === "baselineId" ? "File baseline" : "File lần đo"}
+                          value={cur?.id ?? ""}
+                          onChange={(e) => pick(field, e.target.value)}
+                        >
+                          <option value="">— không có —</option>
+                          {/* files just removed are skipped until the groups are rebuilt */}
+                          {r.candidates
+                            .filter((id) => byId.has(id))
+                            .map((id) => {
                               const t = byId.get(id)!;
                               return (
                                 <option key={id} value={id}>
@@ -718,61 +808,100 @@ export default function ImportView(p: Props) {
                                 </option>
                               );
                             })}
-                            {others.length > 0 && (
-                              <optgroup label="Gán file khác của kỳ này vào phép đo này">
-                                {others.map((t) => (
-                                  <option key={t.id} value={t.id}>
-                                    {t.index !== null ? `${t.index} ` : ""}
-                                    {displayLabel(t)}: {t.sourceName}
-                                  </option>
-                                ))}
-                              </optgroup>
-                            )}
-                          </select>
-                        );
-                      };
-                      const edited = r.candidates.some((id) => byId.get(id)?.measurementOriginal);
-                      const q = [
-                        ...(base ? checkTrace(base, p.std).map((w) => ({ ...w, message: `Baseline: ${w.message}` })) : []),
-                        ...(test ? checkTrace(test, p.std).map((w) => ({ ...w, message: `Lần đo: ${w.message}` })) : []),
-                      ].filter((w) => w.severity === "warning");
-                      return (
-                        <tr key={r.key} className={base && test ? "" : "dim"}>
-                          <td className="num">{r.index ?? "–"}</td>
-                          <td>
-                            <strong>{r.label}</strong>
-                            {edited && <div className="muted small">Đã sửa phép đo</div>}
-                          </td>
-                          <td>{sel("baselineId", base)}</td>
-                          <td>{sel("testId", test)}</td>
-                          <td className="num nowrap">
-                            {base?.freq.length ?? "–"} / {test?.freq.length ?? "–"}
-                          </td>
-                          <td className="nowrap">
-                            {test ? `${fmtHz(test.freq[0])} – ${fmtHz(test.freq[test.freq.length - 1])}` : "–"}
-                          </td>
-                          <td>
-                            <Warnings items={q} compact />
-                          </td>
-                          <td>
-                            <button className="nowrap" disabled={!(base && test) || base.id === test.id} onClick={() => p.onPlot(g.key, r.key)}>
+                          {others.length > 0 && (
+                            <optgroup label="Gán file khác của kỳ này vào phép đo này">
+                              {others.map((t) => (
+                                <option key={t.id} value={t.id}>
+                                  {t.index !== null ? `${t.index} ` : ""}
+                                  {displayLabel(t)}: {t.sourceName}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                        </select>
+                      );
+                    };
+                    const cell = (t?: Trace) =>
+                      t ? (
+                        <>
+                          <span className="pair-date">{sessionLabel(dayKey(t.testDate))}</span>
+                          <span className="file-name" title={t.sourceName}>
+                            {t.sourceName}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="muted">—</span>
+                      );
+                    const edited = r.candidates.some((id) => byId.get(id)?.measurementOriginal);
+                    return (
+                      <tr key={r.key} className={problem && problem !== "quality" ? "dim" : ""}>
+                        <td className="num">{r.index ?? "–"}</td>
+                        <td>
+                          <strong>{r.label}</strong>
+                          {edited && <div className="muted small">Đã sửa phép đo</div>}
+                        </td>
+                        <td className="pair-file">{open ? sel("baselineId", base) : cell(base)}</td>
+                        <td className="pair-file">{open ? sel("testId", test) : cell(test)}</td>
+                        <td>
+                          {problem === "missing-base" && <span className="state changed">Thiếu baseline</span>}
+                          {problem === "missing-test" && <span className="state changed">Thiếu lần đo</span>}
+                          {problem === "same" && <span className="state changed">Trùng một file</span>}
+                          {(problem === null || problem === "quality") && <span className="state unchanged">Đủ cặp</span>}
+                          {warns.length > 0 && <Warnings items={warns} compact />}
+                        </td>
+                        <td className="pair-actions">
+                          <button type="button" className="link" aria-expanded={open} onClick={() => toggleEdit(r.key)}>
+                            {open ? "Xong" : "Đổi file"}
+                          </button>
+                          {base && test && base.id !== test.id && (
+                            <button type="button" className="link" onClick={() => p.onPlot(g.key, r.key)}>
                               Vẽ giản đồ
                             </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              {g.sessions.length > 1 && unpaired.length > 0 && (
-                <p className="note">
-                  Thiếu cặp (không tính): {unpaired.map((r) => `${r.index ?? ""} ${r.label}`.trim()).join(", ")}
-                </p>
-              )}
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
 
-              <details>
-                <summary>Danh sách file đã nạp ({list.length})</summary>
+            <div className="pair-foot">
+              <button className="primary" disabled={!status?.paired} onClick={() => p.onAnalyze(g.key)}>
+                Tính và xem kết quả ({status?.paired ?? 0} cặp)
+              </button>
+              {status && status.paired > 0 && status.paired < g.rows.length && (
+                <span className="muted small">
+                  {g.rows.length - status.paired} phép đo thiếu cặp không được tính:{" "}
+                  {rows
+                    .filter((x) => x.problem && x.problem !== "quality")
+                    .map((x) => `${x.r.index ?? ""} ${x.r.label}`.trim())
+                    .join(", ")}
+                  .
+                </span>
+              )}
+            </div>
+
+            <details className="group-tools">
+              <summary>Công cụ của thiết bị: lưu nhóm, xóa dữ liệu đo, danh sách file ({list.length})</summary>
+              <div className="group-tools-body">
+                <div className="group-tools-row">
+                  <p className="muted small">Tên trạm, thiết bị, pha và số chế tạo sửa ở trang Thiết bị.</p>
+                  <div className="row gap wrap push-end">
+                    <button onClick={() => p.onSaveGroup(g.key)} disabled={p.busy}>
+                      Lưu nhóm (.zip)
+                    </button>
+                    <button className="danger" onClick={() => p.onDeleteGroup(g.key)} disabled={p.busy}>
+                      Xóa dữ liệu đo
+                    </button>
+                  </div>
+                </div>
+                <p className="muted small">
+                  Lưu nhóm tạo một file .zip gồm file đo gốc và các chỉnh sửa (ngày đo, phép đo, số chế tạo, kỳ đã chọn); mở lại bằng nút Mở nhóm đã lưu ở
+                  đầu trang hoặc kéo thả vào khung nạp.
+                </p>
+                <h3>Danh sách file ({list.length})</h3>
+                <p className="muted small">Sửa ngày đo, STT, ký hiệu, cấu hình của từng file để ghép đúng cặp; chuyển file nạp nhầm sang thiết bị khác ở cột Thiết bị.</p>
                 <div className="table-wrap">
                   <table className="grid small">
                     <thead>
@@ -781,7 +910,7 @@ export default function ImportView(p: Props) {
                         <th>Định dạng</th>
                         <th>Đường đo</th>
                         <th>Ngày đo</th>
-                        <th>MBA</th>
+                        <th>Thiết bị</th>
                         <th>Phép đo (STT, ký hiệu, cấu hình)</th>
                         <th>Đầu đo</th>
                         <th></th>
@@ -801,16 +930,21 @@ export default function ImportView(p: Props) {
                             <div className="muted small">Nguồn: {t.dateSource || "chưa có"}</div>
                           </td>
                           <td>
-                            <input
-                              key={t.transformerKey}
-                              className="tx-input"
-                              list="tx-keys"
-                              defaultValue={t.transformerKey}
-                              title="Số chế tạo dùng để nhóm file thành các kỳ đo của một máy. Để trống để khôi phục giá trị trong file."
-                              onBlur={(e) => {
-                                if (e.target.value.trim() !== t.transformerKey) p.onSetTransformer([t.sha256], e.target.value);
-                              }}
-                            />
+                            <select
+                              aria-label="Chuyển file sang thiết bị"
+                              value={t.transformerKey}
+                              onChange={(e) => p.onSetTransformer([t.sha256], e.target.value)}
+                            >
+                              {p.devices.units.map((u) => {
+                                const at = locate(p.devices, u.serial);
+                                return (
+                                  <option key={u.serial} value={u.serial}>
+                                    {at ? `${at.equipment.name}, ${phaseLabel(u.phase)}, ` : ""}SCT {u.serial}
+                                  </option>
+                                );
+                              })}
+                              {!p.devices.units.some((u) => u.serial === t.transformerKey) && <option value={t.transformerKey}>SCT {t.transformerKey}</option>}
+                            </select>
                           </td>
                           <td>
                             <MeasurementFields t={t} onSet={(m) => p.onSetMeasurement(t.id, m)} />
@@ -828,15 +962,15 @@ export default function ImportView(p: Props) {
                     </tbody>
                   </table>
                 </div>
-              </details>
-            </section>
-          );
-        })}
+              </div>
+            </details>
+          </>
+        )}
       </section>
 
       <datalist id="tx-keys">
-        {p.groups.map((g) => (
-          <option key={g.key} value={g.key} />
+        {p.groups.map((x) => (
+          <option key={x.key} value={x.key} />
         ))}
       </datalist>
 

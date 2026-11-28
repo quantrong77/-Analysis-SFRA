@@ -7,6 +7,7 @@ import type { MeasurementId } from "../core/pairing";
 import type { CsvProfile } from "../core/parsers/genericCsv";
 import type { GridMode } from "../core/resample";
 import type { ReportInfo } from "../report/info";
+import { emptyTree, type DeviceTree } from "../devices";
 
 export interface StoredFile {
   sha256: string;
@@ -38,10 +39,13 @@ export interface WorkspaceState {
   traceColors: Record<string, string>;
   /** user-edited standards.yaml text; null = built-in ruleset */
   customRules: string | null;
+  /** device register: substation -> equipment -> phase -> serial number */
+  devices: DeviceTree;
 }
 
 export const emptyWorkspace = (): WorkspaceState => ({
   dateEdits: {}, hidden: [], infoEdits: {}, sessions: {}, mode: "auto", profiles: [], txEdits: {}, measurementEdits: {}, fileRoles: {}, traceColors: {}, customRules: null,
+  devices: emptyTree(),
 });
 
 const DB_NAME = "sfra-analyzer";
