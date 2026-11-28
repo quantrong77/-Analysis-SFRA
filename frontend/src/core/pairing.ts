@@ -93,8 +93,11 @@ export function sortKey(a: { index: number | null; label: string }, b: { index: 
   return ai - bi || a.label.localeCompare(b.label);
 }
 
-/** Build rows for one transformer with a chosen baseline / test session. */
-export function buildRows(traces: Trace[], baselineSession: string, testSession: string): PairRow[] {
+/**
+ * Build rows for one transformer with a chosen baseline / test session. With a single session,
+ * `single` tells which side its files stand on: the side of the frame they were loaded in.
+ */
+export function buildRows(traces: Trace[], baselineSession: string, testSession: string, single: "baseline" | "test" = "baseline"): PairRow[] {
   const byKey = new Map<string, Trace[]>();
   for (const t of traces) {
     const k = pairKey(t);
@@ -105,11 +108,12 @@ export function buildRows(traces: Trace[], baselineSession: string, testSession:
     list.sort((a, b) => (a.testDate?.getTime() ?? 0) - (b.testDate?.getTime() ?? 0));
     // several files of one key on the same day: the latest is used
     const pick = (s: string) => [...list].reverse().find((t) => dayKey(t.testDate) === s)?.id ?? null;
+    // one session only: nothing to compare against, its files stay on their own side
+    const one = testSession === baselineSession;
     rows.push({
       key, index: list[0].index, label: displayLabel(list[0]),
-      baselineId: pick(baselineSession),
-      // one session only: nothing to compare against
-      testId: testSession === baselineSession ? null : pick(testSession),
+      baselineId: one && single === "test" ? null : pick(baselineSession),
+      testId: one ? (single === "test" ? pick(testSession) : null) : pick(testSession),
       candidates: list.map((t) => t.id),
     });
   }

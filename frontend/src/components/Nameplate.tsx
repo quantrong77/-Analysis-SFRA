@@ -7,6 +7,8 @@ import { sessionLabel } from "../workspace";
 interface Props {
   group: TransformerGroup;
   name: string;
+  /** substation / location, as corrected by the user */
+  place: string;
   manufacturer: string;
   year: string;
   worst: Classification | null;
@@ -19,7 +21,7 @@ interface Props {
  * Context header of every transformer view, styled after a transformer rating plate:
  * identity, the two sessions compared, the grid mode and the overall verdict.
  */
-export default function Nameplate({ group, name, manufacturer, year, worst, mode, onMode, onSessions }: Props) {
+export default function Nameplate({ group, name, place, manufacturer, year, worst, mode, onMode, onSessions }: Props) {
   const single = group.sessions.length < 2;
   return (
     <section className="plate" aria-label="Máy biến áp đang xem">
@@ -33,7 +35,7 @@ export default function Nameplate({ group, name, manufacturer, year, worst, mode
       </div>
       <div className="plate-cell">
         <span className="plate-k">Vị trí</span>
-        <span className="plate-v">{group.locations.join(", ") || "Chưa ghi"}</span>
+        <span className="plate-v">{place || group.locations.join(", ") || "Chưa ghi"}</span>
       </div>
       <div className="plate-cell">
         <span className="plate-k">Hãng, năm sản xuất</span>

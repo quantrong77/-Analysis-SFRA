@@ -93,6 +93,24 @@ export function applyRoles(
   return b === g.baselineSession && t === g.testSession ? g : setSessions(g, traces, b, t);
 }
 
+/**
+ * A transformer with one session only: when most of its files came through the test frame, they
+ * are the test side waiting for a baseline, not a baseline waiting for a test.
+ */
+export function placeSingle(g: TransformerGroup, traces: Trace[], roles: Record<string, FileRole>): TransformerGroup {
+  if (g.baselineSession !== g.testSession) return g;
+  const list = traces.filter((t) => t.transformerKey === g.key);
+  const count = (r: FileRole) => list.filter((t) => roles[t.sha256] === r).length;
+  const side: FileRole = count("test") > count("baseline") ? "test" : "baseline";
+  const rows = buildRows(list, g.baselineSession, g.testSession, side);
+  const same = rows.every((r, i) => r.baselineId === g.rows[i]?.baselineId && r.testId === g.rows[i]?.testId);
+  return same && rows.length === g.rows.length ? g : { ...g, rows };
+}
+
+/** Which side the files of a one-session transformer stand on (see placeSingle) */
+export const singleSide = (g: TransformerGroup): FileRole | null =>
+  g.baselineSession !== g.testSession ? null : g.rows.some((r) => r.testId) && !g.rows.some((r) => r.baselineId) ? "test" : "baseline";
+
 export function setSessions(g: TransformerGroup, traces: Trace[], baselineSession: string, testSession: string): TransformerGroup {
   const list = traces.filter((t) => t.transformerKey === g.key);
   return { ...g, baselineSession, testSession, rows: buildRows(list, baselineSession, testSession) };
