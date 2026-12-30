@@ -25,7 +25,8 @@ import CompareView from "./views/CompareView";
 import { defaultInfo, type ReportInfo } from "./report/info";
 import { makeBackup, mergeWorkspace, readBackup, workspaceFor, workspaceWithout } from "./storage/backup";
 import { canPickFolder, fileSafe, saveBlob, saveToFolder } from "./storage/saveFile";
-import { emptyWorkspace, requestPersistence, SfraStore, storageReason, type StoredFile, type WorkspaceState } from "./storage/db";
+import { emptyWorkspace, storageReason, type StoredFile, type WorkspaceState } from "./storage/db";
+import { useFileStore } from "./storage/useFileStore";
 import { applyRoles, computeResults, newDeviceKey, placeSingle, regroup, sessionLabel, setSessions, type FileRole, type LoadError } from "./workspace";
 import Nameplate from "./components/Nameplate";
 import { BrandMark, ICONS, RailIcon } from "./components/Icons";
@@ -88,12 +89,6 @@ export interface Identity {
   place: string;
 }
 
-export interface StorageStatus {
-  ok: boolean;
-  message: string;
-  fileCount: number;
-}
-
 function download(blob: Blob, name: string) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -143,61 +138,10 @@ export default function App() {
     });
   const [activeGroup, setActiveGroup] = useState<string | null>(null);
   const [rowKey, setRowKey] = useState<string | null>(null);
-  const [storage, setStorage] = useState<StorageStatus>({ ok: false, message: "Đang mở bộ nhớ trình duyệt…", fileCount: 0 });
-  const store = useRef<SfraStore | null>(null);
-  // what the browser storage refused: the edits (until a later save works) and the last deletion or backup
-  const [editsError, setEditsError] = useState("");
-  const [storeError, setStoreError] = useState("");
-  // files in use but not stored, by sha256: kept until they are stored or removed, and part of every backup.
-  // The ref is what running actions read; the state shows it.
-  const unsavedFiles = useRef(new Map<string, StoredFile>());
-  const [unsaved, setUnsaved] = useState({ count: 0, reason: "" });
-  const saveSeq = useRef(0);
-
-  /** Number of files stored, as the browser storage has it */
-  const refreshCount = useCallback(async () => {
-    const fileCount = await store.current?.countFiles().catch(() => undefined);
-    if (fileCount !== undefined) setStorage((s) => ({ ...s, fileCount }));
-  }, []);
-
-  /** Store files; those the browser refuses stay in unsavedFiles, which the user is told */
-  const putFiles = useCallback(
-    async (files: StoredFile[]) => {
-      if (!store.current || !files.length) return;
-      try {
-        await store.current.putFiles(files);
-        for (const f of files) unsavedFiles.current.delete(f.sha256);
-        setUnsaved((u) => ({ ...u, count: unsavedFiles.current.size }));
-      } catch (e) {
-        for (const f of files) unsavedFiles.current.set(f.sha256, f);
-        setUnsaved({ count: unsavedFiles.current.size, reason: storageReason(e) });
-      }
-      await refreshCount();
-    },
-    [refreshCount],
-  );
-
-  /** Every measurement file in use: the stored ones and those the browser refused to store */
-  const allFiles = useCallback(async (): Promise<StoredFile[]> => {
-    const files = (await store.current?.listFiles()) ?? [];
-    const known = new Set(files.map((f) => f.sha256));
-    return [...files, ...[...unsavedFiles.current.values()].filter((f) => !known.has(f.sha256))];
-  }, []);
-
-  /** Delete stored files; false when the browser refused: nothing was deleted, so the screen must keep them */
-  const deleteFiles = useCallback(async (shas: Iterable<string>): Promise<boolean> => {
-    try {
-      await store.current?.deleteFiles(shas);
-      for (const sha of shas) unsavedFiles.current.delete(sha);
-      setUnsaved((u) => ({ ...u, count: unsavedFiles.current.size }));
-      setStoreError("");
-      await refreshCount();
-      return true;
-    } catch (e) {
-      setStoreError(`Không xóa được file đo khỏi trình duyệt: ${storageReason(e)}. Dữ liệu được giữ nguyên.`);
-      return false;
-    }
-  }, [refreshCount]);
+  const {
+    storage, editsError, storeError, setStoreError, unsaved,
+    open: openStore, opened, unavailable, isOpen, putFiles, isUnsaved, retryUnsaved, allFiles, deleteFiles, clear, saveEdits,
+  } = useFileStore();
   const mode = ws.mode;
 
   const parseStored = useCallback(async (files: StoredFile[], s: Standards, profiles: CsvProfile[]) => {
@@ -226,9 +170,7 @@ export default function App() {
         return;
       }
       try {
-        const st = await SfraStore.open();
-        store.current = st;
-        const [files, w] = await Promise.all([st.listFiles(), st.loadWorkspace()]);
+        const { files, workspace: w } = await openStore();
         const startErrs: LoadError[] = [];
         if (w.customRules) {
           const v = await validateStandards(w.customRules, probeStandards);
@@ -242,18 +184,14 @@ export default function App() {
         setPending(maps);
         setWs(w);
         setErrors(errs);
-        const persisted = await requestPersistence();
-        setStorage({
-          ok: true, fileCount: files.length,
-          message: persisted ? "Dữ liệu lưu trong trình duyệt (đã yêu cầu lưu lâu dài)." : "Dữ liệu lưu trong trình duyệt.",
-        });
+        await opened(files.length);
       } catch (e) {
         setStd(s);
-        setStorage({ ok: false, fileCount: 0, message: `Không dùng được bộ nhớ trình duyệt (${(e as Error).message}). Dữ liệu chỉ giữ đến khi tải lại trang.` });
+        unavailable(e);
       }
       setReady(true);
     })();
-  }, [parseStored]);
+  }, [parseStored, openStore, opened, unavailable]);
 
   // a new screen or measurement starts at the top
   useEffect(() => {
@@ -262,14 +200,8 @@ export default function App() {
 
   // persist workspace edits
   useEffect(() => {
-    if (!ready || !store.current) return;
-    const seq = ++saveSeq.current;
-    // only the latest save tells whether the edits on screen are stored
-    store.current.saveWorkspace(ws).then(
-      () => seq === saveSeq.current && setEditsError(""),
-      (e) => seq === saveSeq.current && setEditsError(`Chưa lưu được các chỉnh sửa vào trình duyệt: ${storageReason(e)}. Các chỉnh sửa sẽ mất nếu tải lại hoặc đóng trang.`),
-    );
-  }, [ws, ready]);
+    if (ready) saveEdits(ws);
+  }, [ws, ready, saveEdits]);
 
   const traces = useMemo(() => {
     const hidden = new Set(ws.hidden);
@@ -326,11 +258,11 @@ export default function App() {
       setPending((prev) => [...prev.filter((x) => !maps.some((m) => m.sha256 === x.sha256)), ...maps]);
       const okSha = new Set(out.map((t) => t.sha256));
       // a file loaded again because it could not be stored is already read, but still has to be stored
-      await putFiles(files.filter((f) => okSha.has(f.sha256) || unsavedFiles.current.has(f.sha256)));
+      await putFiles(files.filter((f) => okSha.has(f.sha256) || isUnsaved(f.sha256)));
       setParsed((prev) => [...prev, ...out]);
       return Object.assign(errs, { traces: out, waiting: maps.map((m) => m.sha256) });
     },
-    [std, parsed, parseStored, putFiles, ws.profiles],
+    [std, parsed, parseStored, putFiles, isUnsaved, ws.profiles],
   );
 
   /** Serial number already in the register or carried by files loaded */
@@ -461,26 +393,17 @@ export default function App() {
 
   const onClear = useCallback(async () => {
     if (!window.confirm("Xóa toàn bộ file đo và chỉnh sửa đã lưu trong trình duyệt này? Cây thiết bị (trạm, thiết bị, pha, số chế tạo) được giữ lại.")) return;
-    try {
-      await store.current?.clear();
-      unsavedFiles.current.clear();
-      setUnsaved({ count: 0, reason: "" });
-      setStoreError("");
-    } catch (e) {
-      setStoreError(`Không xóa được dữ liệu trong trình duyệt: ${storageReason(e)}. Dữ liệu được giữ nguyên.`);
-      return;
-    }
+    if (!(await clear())) return;
     setParsed([]);
     setPending([]);
     setGroups([]);
     setWs((w) => ({ ...emptyWorkspace(), devices: w.devices }));
     setErrors([]);
     setRowKey(null);
-    setStorage((s) => ({ ...s, fileCount: 0 }));
-  }, []);
+  }, [clear]);
 
   const onBackup = useCallback(async () => {
-    if (!store.current || !std) return;
+    if (!isOpen() || !std) return;
     let blob: Blob;
     try {
       blob = await makeBackup(await allFiles(), ws, std.versionTag);
@@ -491,7 +414,7 @@ export default function App() {
     }
     const d = new Date();
     download(blob, `SFRA_saoluu_${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}.zip`);
-  }, [allFiles, ws, std]);
+  }, [isOpen, setStoreError, allFiles, ws, std]);
 
   const onRestore = useCallback(
     async (packages: File[]) => {
@@ -526,12 +449,12 @@ export default function App() {
   /** One package (.zip) with the files and edits of some groups, in the backup format, so it can be imported again. */
   const groupPackage = useCallback(
     async (keys: string[]) => {
-      if (!store.current || !std) throw new Error("Bộ nhớ trình duyệt chưa sẵn sàng");
+      if (!isOpen() || !std) throw new Error("Bộ nhớ trình duyệt chưa sẵn sàng");
       const shas = new Set(keys.flatMap((k) => [...filesOfGroup(k)]));
       const files = (await allFiles()).filter((f) => shas.has(f.sha256));
       return makeBackup(files, workspaceFor(ws, keys, shas), std.versionTag, keys);
     },
-    [allFiles, filesOfGroup, ws, std],
+    [isOpen, allFiles, filesOfGroup, ws, std],
   );
 
   const today = () => {
@@ -870,7 +793,7 @@ export default function App() {
                   <button
                     onClick={() => {
                       if (editsError) setWs((w) => ({ ...w }));
-                      void putFiles([...unsavedFiles.current.values()]);
+                      void retryUnsaved();
                     }}
                   >
                     Thử lưu lại
