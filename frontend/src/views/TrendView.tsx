@@ -16,7 +16,7 @@ interface Props {
   mode: GridMode;
 }
 
-const BAND_COLORS: Record<string, string> = { LF: "#1e4e79", MF: "#2e7d4f", HF: "#8f6a00" };
+const BAND_COLORS: Record<string, string> = { LF: "#0b5cad", MF: "#17773f", HF: "#a16207" };
 
 function TrendBadge({ s }: { s: TrendSeries }) {
   return <span className={`badge trend-${s.status.id}`}>{s.status.label}</span>;
@@ -51,8 +51,8 @@ export default function TrendView({ std, group, traces, mode }: Props) {
     return {
       data,
       layout: {
-        xaxis: { type: "date", title: { text: "Kỳ đo" }, tickformat: "%d/%m/%Y", gridcolor: "#e3e7eb" },
-        yaxis: { title: { text: "Rxy so với baseline" }, rangemode: "tozero", gridcolor: "#e3e7eb" },
+        xaxis: { type: "date", title: { text: "Kỳ đo" }, tickformat: "%d/%m/%Y", gridcolor: "#e2e6ea" },
+        yaxis: { title: { text: "Rxy so với baseline" }, rangemode: "tozero", gridcolor: "#e2e6ea" },
         shapes, annotations, hovermode: "x unified",
       },
     };

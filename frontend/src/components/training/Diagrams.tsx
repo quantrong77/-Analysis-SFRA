@@ -54,7 +54,7 @@ export function LadderDiagram() {
         <path d={ground(500, y + 60)} />
       </g>
       <g className="dg-label">
-        <text x="26" y={y + 4} textAnchor="end">V_in</text>
+        <text x="36" y={y + 4} textAnchor="end">V_in</text>
         <text x="113" y={y - 12}>R</text>
         <text x="160" y={y - 12}>L</text>
         <text x="150" y={y - 52}>Cs</text>

@@ -5,7 +5,7 @@ import Plot from "../components/Plot";
 import { PlotPanel, useLineWidth, type CurveSwatch } from "../components/PlotTools";
 import IeeeMatch from "../components/IeeeMatch";
 import { DateTimeInput } from "../components/DateTime";
-import { TAB_ICONS } from "../components/Icons";
+import { TAB_ICONS, TOOL_ICONS } from "../components/Icons";
 import { InternalTag, LevelBadge, Warnings } from "../components/common";
 import type { PairResult } from "../core/analysis";
 import { bandLevel, levelConditions } from "../core/dlt911";
@@ -130,7 +130,7 @@ export default function DetailView({ std, group, results, rowKey, traces, onSele
           <h1 id="pick-label">Phép đo</h1>
           <span className="pick-stepper">
             <button type="button" className="pick-step" disabled={idx <= 0} onClick={() => go(idx - 1)} aria-label="Phép đo trước" title="Phép đo trước">
-              ‹
+              {TOOL_ICONS.prev}
             </button>
             <select
               ref={picker}
@@ -154,7 +154,7 @@ export default function DetailView({ std, group, results, rowKey, traces, onSele
               aria-label="Phép đo sau"
               title="Phép đo sau"
             >
-              ›
+              {TOOL_ICONS.next}
             </button>
           </span>
           <span className="muted small pick-count">

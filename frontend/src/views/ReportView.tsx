@@ -63,7 +63,7 @@ export default function ReportView({ std, results, info, onInfo, onReset, colors
             Báo cáo {ok.length} phép đo, lần đo {info.testDate} so với baseline {info.baselineDate}. Kiểm tra thông tin chung trước khi xuất.
           </p>
         </div>
-        <button className="primary" disabled={!conclusion || progress !== null} onClick={exportDocx}>
+        <button className="primary issue" disabled={!conclusion || progress !== null} onClick={exportDocx}>
           Xuất báo cáo .docx
         </button>
       </header>

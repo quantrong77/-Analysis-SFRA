@@ -1,49 +1,56 @@
 /*
  * SFRA Analyzer – visual system
- * Subject anchor: transformer rating plates and test-instrument panels.
- * Barlow (DIN-like, Vietnamese coverage, tabular figures) carries everything; width = hierarchy.
- * Colour encodes meaning only: winding blue = baseline / primary action, test red = test curve
- * and values below threshold, five verdict hues = DL/T 911 levels. The nameplate is the one bold element.
+ * Font and colours are those of Site Test Report (its "Nổi mềm" palette: css/app/01-tokens.css and 29-noi-mem.css),
+ * so that the two apps read as one set. Names on the left are this app's, values are Site Test Report's.
+ * Colour encodes meaning only: power blue = baseline / action, red = test curve and values below threshold,
+ * orange = the one main action of the report and the screen in view, verdict hues = DL/T 911 levels.
  */
-@import "@fontsource/barlow/400.css";
-@import "@fontsource/barlow/500.css";
-@import "@fontsource/barlow/600.css";
-@import "@fontsource/barlow-semi-condensed/500.css";
-@import "@fontsource/barlow-semi-condensed/600.css";
-@import "@fontsource/barlow-semi-condensed/700.css";
+@import "@fontsource/be-vietnam-pro/400.css";
+@import "@fontsource/be-vietnam-pro/500.css";
+@import "@fontsource/be-vietnam-pro/600.css";
+@import "@fontsource/be-vietnam-pro/700.css";
 
 :root {
   --paper: #e7ebef;
   --sheet: #fbfcfd;
   --plate: #e0e6eb;
-  --ink: #1b2733;
-  --ink-2: #3b4957;
+  --ink: #10243d;
+  --ink-2: #2c3f55;
   --muted: #4a5a6b;
   --rule: #d0d8e0;
   --rule-strong: #a4b0bb;
-  --winding: #1e4e79;
-  --winding-dark: #163b5c;
+  --winding: #0b5cad;
+  --winding-dark: #0b3c7a;
   --winding-tint: #d9e6f3;
-  --test: #b93427;
-  --amber: #745000;
-  --amber-tint: #fbf3df;
+  --test: #b8261c;
+  --amber: #855600;
+  --amber-tint: #fcf0d2;
 
-  --v-normal: #256b43;
-  --v-normal-bg: #dcede3;
-  --v-slight: #745500;
-  --v-slight-bg: #f6eecf;
+  --v-normal: #17773f;
+  --v-normal-bg: #e2f3e9;
+  --v-slight: #855600;
+  --v-slight-bg: #fcf0d2;
   --v-obvious: #96420f;
   --v-obvious-bg: #f8e3d4;
-  --v-severe: #a8221b;
-  --v-severe-bg: #f6dbd9;
-  --v-review: #5e4794;
-  --v-review-bg: #ebe6f5;
-  --v-insufficient: #59636e;
-  --v-insufficient-bg: #e7eaed;
+  --v-severe: #b8261c;
+  --v-severe-bg: #fde6e3;
+  --v-review: #6a4c9c;
+  --v-review-bg: #efe9f9;
+  --v-insufficient: #4b5966;
+  --v-insufficient-bg: #eceff2;
 
-  --font: "Barlow", "Segoe UI", system-ui, sans-serif;
-  --font-cond: "Barlow Semi Condensed", "Barlow", "Segoe UI", system-ui, sans-serif;
-  --radius: 8px;
+  --brand: #0b3c7a;
+  --spark: #f29200;
+  --spark-strong: #d97e00;
+  --spark-ink: #10243d;
+  --row-hover: #e3edf7;
+  --warn-tint: #fdf8ea;
+  --fail-tint: #fff6f5;
+
+  --font: "Be Vietnam Pro", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  --radius: 9px;
+  --ic-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  --ic-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E");
 
   /* soft raised surfaces: outer frames and buttons rise, fields and the current choice are pressed in,
      data (plots, tables) stays flat. Controls keep a visible edge (3:1), never the shadow alone. */
@@ -55,7 +62,7 @@
   --press: inset 1px 2px 4px rgb(16 36 61 / 0.16), inset -1px -1px 2px var(--hi);
 
   font-family: var(--font);
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--ink);
   background: var(--paper);
@@ -72,28 +79,27 @@ body {
   background: var(--paper);
 }
 
-/* ---------- type scale (1.25) ---------- */
+/* ---------- type scale ---------- */
 h1,
 h2,
 h3 {
-  font-family: var(--font-cond);
+  font-family: var(--font);
   color: var(--ink);
-  letter-spacing: 0.005em;
 }
 h1 {
-  font-size: 30px;
+  font-size: 24px;
   line-height: 1.15;
   font-weight: 600;
   margin: 0;
 }
 h2 {
-  font-size: 21px;
+  font-size: 18px;
   line-height: 1.25;
   font-weight: 600;
   margin: 0 0 6px;
 }
 h3 {
-  font-size: 16.5px;
+  font-size: 15px;
   line-height: 1.3;
   font-weight: 600;
   margin: 22px 0 8px;
@@ -167,7 +173,7 @@ button.link {
 }
 button.danger:not(.link) {
   color: var(--test);
-  border-color: #e3b6b1;
+  border-color: #e7b6b1;
 }
 button.danger:not(.link):hover:not(:disabled) {
   color: #fff;
@@ -250,18 +256,18 @@ html {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-family: var(--font-cond);
+  font-family: var(--font);
   font-weight: 700;
-  font-size: 16px;
+  font-size: 15px;
 }
 .topbar-brand svg {
   width: 26px;
   height: 26px;
 }
 .topbar-view {
-  font-family: var(--font-cond);
+  font-family: var(--font);
   font-weight: 600;
-  font-size: 17px;
+  font-size: 15.5px;
   color: var(--ink);
 }
 .topbar-context {
@@ -270,7 +276,7 @@ html {
   flex-wrap: wrap;
   gap: 4px 14px;
   margin-left: auto;
-  font-size: 14px;
+  font-size: 13.5px;
   color: var(--ink-2);
 }
 .topbar-tx {
@@ -303,9 +309,9 @@ html {
   padding: 0 6px;
 }
 .brand-name {
-  font-family: var(--font-cond);
+  font-family: var(--font);
   font-weight: 700;
-  font-size: 19px;
+  font-size: 17px;
   line-height: 1.1;
 }
 .brand-sub {
@@ -436,7 +442,7 @@ html {
 .lede {
   margin: 6px 0 0;
   color: var(--ink-2);
-  font-size: 15.5px;
+  font-size: 14.5px;
 }
 .stepper {
   display: flex;
@@ -494,7 +500,7 @@ html {
   border-left: 4px solid var(--rule-strong);
 }
 .statement-text {
-  font-size: 17px;
+  font-size: 15.5px;
   line-height: 1.5;
   max-width: 90ch;
   margin-bottom: 6px;
@@ -523,7 +529,7 @@ html {
   border-left: 3px solid var(--amber);
   padding: 8px 12px;
   margin: 10px 0;
-  color: #5b3d00;
+  color: #5c4300;
 }
 .step {
   flex: none;
@@ -535,9 +541,9 @@ html {
   border-radius: 50%;
   background: var(--ink);
   color: #fff;
-  font-family: var(--font-cond);
+  font-family: var(--font);
   font-weight: 700;
-  font-size: 15px;
+  font-size: 14px;
 }
 .frame-files {
   list-style: none;
@@ -565,7 +571,7 @@ html {
   padding: 8px 10px;
   background: var(--amber-tint);
   border-left: 3px solid var(--amber);
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 /* ---------- tables: white data sheets ---------- */
@@ -581,7 +587,7 @@ html {
 table.grid {
   border-collapse: collapse;
   width: 100%;
-  font-size: 14px;
+  font-size: 13px;
 }
 table.grid th,
 table.grid td {
@@ -595,13 +601,29 @@ table.grid tbody tr:last-child td {
   border-bottom: none;
 }
 table.grid th {
-  font-family: var(--font-cond);
+  font-family: var(--font);
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: 13px;
   color: var(--ink-2);
-  background: #f8f9fa;
+  background: #f2f5f8;
   white-space: nowrap;
   vertical-align: bottom;
+}
+/* many columns: long headings and verdicts take two lines */
+table.grid.results th,
+table.grid.results .badge {
+  white-space: normal;
+}
+table.grid.results th.num {
+  white-space: nowrap;
+}
+table.grid.results .badge {
+  border-radius: 10px;
+}
+@media (min-width: 1240px) {
+  table.grid.results .badge.v-review {
+    min-width: 21ch;
+  }
 }
 /* a select fills its column instead of widening the table to its longest file name */
 table.grid.fit-selects td select {
@@ -639,10 +661,10 @@ tr.clickable {
   cursor: pointer;
 }
 tr.clickable:hover td {
-  background: #f2f6fa;
+  background: var(--row-hover);
 }
 tr.selected td {
-  background: var(--winding-tint);
+  background: #deeaf6;
 }
 tr.lv-row-normal td:first-child {
   box-shadow: inset 4px 0 var(--v-normal);
@@ -778,7 +800,7 @@ table.grid .badge.trend-stable::before {
 .chip {
   border-radius: 999px;
   padding: 4px 13px;
-  font-size: 14px;
+  font-size: 13.5px;
 }
 .chip.on {
   background: var(--ink);
@@ -795,7 +817,7 @@ ul.warns {
   padding-left: 18px;
 }
 ul.warns li.warning {
-  color: #8a3b12;
+  color: var(--v-obvious);
 }
 ul.warns li.note {
   color: var(--muted);
@@ -834,7 +856,7 @@ label.check {
   display: flex;
   gap: 7px;
   align-items: center;
-  font-size: 14px;
+  font-size: 13.5px;
 }
 
 details > summary {
@@ -880,7 +902,7 @@ textarea.yaml-edit {
 .field input,
 .field select {
   color: var(--ink);
-  font-size: 15px;
+  font-size: 14px;
 }
 /* a value that follows another setting: shown, not typed */
 .field input[readonly] {
@@ -905,11 +927,11 @@ textarea.yaml-edit {
   border-radius: var(--radius);
   background: var(--plate);
   color: var(--ink-2);
-  font-size: 13.5px;
+  font-size: 13px;
 }
 .peak-tile-n {
-  font-family: var(--font-cond);
-  font-size: 30px;
+  font-family: var(--font);
+  font-size: 24px;
   font-weight: 700;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
@@ -966,7 +988,7 @@ textarea.yaml-edit {
 .seg button {
   border-radius: 0;
   padding: 4px 11px;
-  font-size: 14px;
+  font-size: 13.5px;
   margin-left: -1px;
 }
 .seg button:first-of-type {
@@ -1013,7 +1035,7 @@ textarea.yaml-edit {
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 10px 14px;
   margin: 0;
-  font-size: 14px;
+  font-size: 13.5px;
 }
 .settings-rows dt {
   color: var(--ink-2);
@@ -1064,7 +1086,7 @@ textarea.yaml-edit {
   margin-top: 14px;
 }
 .plot-stage .plot {
-  border: 4.5px solid #b7c9db;
+  border: 4.5px solid #b9d2ee;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .plot-stage .plot:hover,
@@ -1100,7 +1122,7 @@ textarea.yaml-edit {
   list-style: none;
   margin: 2px 0 4px;
   padding: 0;
-  font-size: 13.5px;
+  font-size: 13px;
 }
 .zone-swatch {
   display: inline-block;
@@ -1135,7 +1157,7 @@ textarea.yaml-edit {
   align-items: center;
   gap: 6px 18px;
   margin: 6px 0 2px;
-  font-size: 13.5px;
+  font-size: 13px;
 }
 .curve-color {
   display: inline-flex;
@@ -1177,7 +1199,7 @@ textarea.yaml-edit {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
-  font-size: 13.5px;
+  font-size: 13px;
 }
 .session-date-form {
   display: inline-flex;
@@ -1260,13 +1282,13 @@ ol.outline li + li {
 }
 .mapping tr.hdr-row td {
   font-weight: 600;
-  background: #f3f5f7;
+  background: #f2f5f8;
 }
 .mapping td.col-f {
   background: var(--winding-tint);
 }
 .mapping td.col-m {
-  background: #f8e1de;
+  background: var(--v-severe-bg);
 }
 .mapping td.col-p {
   background: var(--v-review-bg);
@@ -1274,15 +1296,15 @@ ol.outline li + li {
 
 /* peaks */
 tr.pk-warning td {
-  background: #fdf8e8;
+  background: var(--warn-tint);
 }
 tr.pk-alarm td {
-  background: #fbe9e7;
+  background: var(--v-severe-bg);
   font-weight: 600;
 }
 tr.pk-lost td,
 tr.pk-new td {
-  background: #f3f0fa;
+  background: var(--v-review-bg);
 }
 
 /* ---------- responsive ---------- */
@@ -1301,8 +1323,8 @@ tr.pk-new td {
   background: none;
   margin-bottom: -2px;
   padding: 9px 14px;
-  font-family: var(--font-cond);
-  font-size: 15.5px;
+  font-family: var(--font);
+  font-size: 14.5px;
   font-weight: 600;
   color: var(--muted);
   white-space: nowrap;
@@ -1409,7 +1431,7 @@ td.v-review {
     padding: 8px 10px;
   }
   h1 {
-    font-size: 26px;
+    font-size: 22px;
   }
 }
 
@@ -1438,7 +1460,7 @@ td.v-review {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 16px;
-  font-size: 14px;
+  font-size: 13.5px;
 }
 .toc a {
   color: var(--winding);
@@ -1634,9 +1656,9 @@ path.dg-wire {
 }
 .answer-form legend,
 .case-editor legend {
-  font-family: var(--font-cond);
+  font-family: var(--font);
   font-weight: 600;
-  font-size: 15.5px;
+  font-size: 14.5px;
   padding: 0 6px;
 }
 .options {
@@ -1742,8 +1764,8 @@ ol.candidates {
 }
 .candidate h4 {
   margin: 0;
-  font-family: var(--font-cond);
-  font-size: 16.5px;
+  font-family: var(--font);
+  font-size: 15px;
 }
 .candidate p {
   margin: 4px 0;
@@ -1752,24 +1774,27 @@ ul.reasons {
   list-style: none;
   padding: 0;
   margin: 6px 0;
-  font-size: 13.5px;
+  font-size: 13px;
 }
 ul.reasons li {
   padding-left: 20px;
   position: relative;
 }
 ul.reasons li::before {
+  content: "";
   position: absolute;
-  left: 2px;
-  font-weight: 700;
+  left: 0;
+  top: 0.25em;
+  width: 14px;
+  height: 14px;
 }
 ul.reasons li.agree::before {
-  content: "✓";
-  color: var(--v-normal);
+  background: var(--v-normal);
+  mask: var(--ic-check) center / contain no-repeat;
 }
 ul.reasons li.disagree::before {
-  content: "✗";
-  color: var(--v-severe);
+  background: var(--v-severe);
+  mask: var(--ic-x) center / contain no-repeat;
 }
 
 /* ---------- user guide and about ---------- */
@@ -1808,7 +1833,7 @@ ol.guide-steps {
   border-radius: 50%;
   background: var(--winding);
   color: #fff;
-  font-family: var(--font-cond);
+  font-family: var(--font);
   font-weight: 700;
 }
 .guide-step h2 {
@@ -2050,8 +2075,8 @@ ol.refs + p {
 }
 .lab-readout dd {
   margin: 2px 0 0;
-  font-family: var(--font-cond);
-  font-size: 20px;
+  font-family: var(--font);
+  font-size: 18px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
@@ -2122,14 +2147,14 @@ ol.refs + p {
 /* the lab drawings scale down with the screen: larger text in drawing units keeps it readable on phones */
 @media (max-width: 600px) {
   .lab .lab-chain .dg-label {
-    font-size: 24px;
+    font-size: 21px;
   }
   .lab .lab-chain .dg-label.small {
-    font-size: 21px;
+    font-size: 18px;
   }
   .lab-svg:not(.phasor) .lab-tick,
   .lab-legend text {
-    font-size: 22px;
+    font-size: 20px;
   }
 }
 
@@ -2213,10 +2238,10 @@ ol.refs + p {
     grid-template-columns: minmax(0, 1fr);
   }
   .tf-diagram .dg-label {
-    font-size: 20px;
+    font-size: 18px;
   }
   .tf-diagram .dg-label.small {
-    font-size: 18px;
+    font-size: 16px;
   }
 }
 
@@ -2513,7 +2538,7 @@ tr.editing p {
 }
 .device-tree .node.unit {
   font-weight: 400;
-  font-size: 14px;
+  font-size: 13.5px;
 }
 .unit-phase {
   font-weight: 600;
@@ -2642,7 +2667,7 @@ tr.editing p {
 .settings-close {
   display: block;
   margin: 0 0 6px auto;
-  font-size: 13.5px;
+  font-size: 13px;
 }
 .plot-main {
   min-width: 0;
@@ -2711,16 +2736,16 @@ tr.editing p {
   border: 1px solid var(--rule-strong);
   border-left: 3px solid var(--winding);
   border-radius: var(--radius);
-  box-shadow: 0 10px 24px -10px rgba(27, 39, 51, 0.4);
-  font-size: 13.5px;
+  box-shadow: 0 10px 24px -10px rgb(16 36 61 / 0.4);
+  font-size: 13px;
   pointer-events: none;
 }
 .zone-tip p {
   margin: 0 0 4px;
 }
 .zone-tip-head strong {
-  font-family: var(--font-cond);
-  font-size: 15.5px;
+  font-family: var(--font);
+  font-size: 14.5px;
 }
 .zone-tip-head span,
 .zone-tip-foot {
