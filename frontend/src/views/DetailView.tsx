@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { bodeFigure, curveColor, diffFigure, extraName, peakMarkers, type Backdrop, type PlotOptions, type TraceColors } from "../charts/figures";
+import { curveColor, detailFigure, extraName, peakMarkers, type Backdrop, type PlotOptions, type TraceColors } from "../charts/figures";
 import { PeakTable, Tb812Table } from "../components/IndexTables";
 import Plot from "../components/Plot";
 import { PlotPanel, useLineWidth, type CurveSwatch } from "../components/PlotTools";
@@ -66,6 +66,9 @@ export default function DetailView({ std, group, results, rowKey, traces, onSele
   const [showPeaks, setShowPeaks] = useState(true);
   const [partition, setPartition] = useState<Backdrop>("dlt911");
   const [showPartition, setShowPartition] = useState(true);
+  /** what the smaller plot shows under the magnitude */
+  const [lower, setLower] = useState<"diff" | "phase">("diff");
+  const { height, narrow } = usePlotSize();
   const [hoverF, setHoverF] = useState<number | null>(null);
   const backdrop: Backdrop = showPartition ? partition : "none";
   const [scale, setScale] = useState<"log" | "linear">("log");
@@ -90,7 +93,7 @@ export default function DetailView({ std, group, results, rowKey, traces, onSele
     const bandLabels: PlotOptions["bandLabels"] = {};
     for (const b of Object.values(r.bands)) {
       const lv = bandLevel(b.band, b.rxy, std);
-      bandLabels[b.band] = { text: `<b>${b.band}</b><br>R${b.band} ${fmtNum(b.rxy, std, 2)}`, color: levelColor(lv?.id ?? "insufficient") };
+      bandLabels[b.band] = { text: narrow ? `<b>${b.band}</b>` : `<b>${b.band}</b><br>R${b.band} ${fmtNum(b.rxy, std, 2)}`, color: levelColor(lv?.id ?? "insufficient") };
     }
     const opt: PlotOptions = { backdrop, scale, bandLabels, colors, lineWidth, xRange: xRange ?? undefined };
     const pair: [string, string] = [curveColor(r.baseline, "baseline", colors), curveColor(r.test, "test", colors)];
@@ -99,22 +102,28 @@ export default function DetailView({ std, group, results, rowKey, traces, onSele
       { id: r.test.id, name: "Lần đo", color: pair[1], dashed: true, custom: r.test.id in colors },
       ...extras.map((t, i) => ({ id: t.id, name: extraName(t), color: curveColor(t, i, colors), custom: t.id in colors })),
     ];
+    // on a phone the key of the markers would take a third of the plot
+    const markers = showPeaks ? peakMarkers(r.peaks, undefined, pair).map((m) => (narrow ? { ...m, showlegend: false } : m)) : [];
     return {
-      bode: bodeFigure(r, std, extras, undefined, showPeaks ? peakMarkers(r.peaks, undefined, pair) : [], opt),
-      diff: diffFigure(r, std, opt),
+      figure: detailFigure(r, std, lower, extras, markers, opt),
       swatches,
     };
-  }, [r, extra, traces, std, showPeaks, backdrop, scale, colors, lineWidth, xRange]);
+  }, [r, lower, narrow, extra, traces, std, showPeaks, backdrop, scale, colors, lineWidth, xRange]);
 
   const go = (i: number) => {
     onSelect(ok[i].row.key);
     requestAnimationFrame(() => picker.current?.focus());
   };
 
+  const wholeRange = () => {
+    setXRange(null);
+    setFit((n) => n + 1);
+  };
+
   if (!r || !plots) return <div className="view"><p>Chưa chọn phép đo.</p></div>;
 
   return (
-    <div className="view">
+    <div className="view detail-view">
       <header className="view-head">
         {/* the measurement is picked in the heading itself; the picker lights up when it changes */}
         <div className="pick-head">
@@ -151,129 +160,153 @@ export default function DetailView({ std, group, results, rowKey, traces, onSele
           <span className="muted small pick-count">
             {idx + 1}/{ok.length}
           </span>
+          <LevelBadge c={r.classification} />
+          <span className="pick-action">
+            {r.action}. <InternalTag />
+          </span>
         </div>
-        <p className="lede">
-          {r.group.label}. Căn lưới {r.aligned.modeLabel}, {r.aligned.freq.length} điểm từ {fmtHz(r.aligned.fLo)} đến {fmtHz(r.aligned.fHi)}.
-        </p>
       </header>
 
-      <section className={`statement lv-border-${r.classification.id}`}>
-        <p className="statement-text">
-          <LevelBadge c={r.classification} /> {r.action}. <InternalTag />
-        </p>
-        <Warnings items={r.warnings} />
-        <SetupCompare
-          r={r}
-          std={std}
-          row={rr.row}
-          byId={byId}
-          onPick={(field, id) => onPick(rr.row.key, field, id)}
-          onSetDate={(id, d) => onSetDates([[id, d]])}
-          colors={colors}
-        />
-      </section>
-
-      <div className="tabs" role="tablist" aria-label="Nội dung phép đo">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            id={`tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls={`panel-${t.id}`}
-            className={tab === t.id ? "tab on" : "tab"}
-            title={t.tip}
-            onClick={() => setTab(t.id)}
-          >
-            {TAB_ICONS[t.id]}
-            <span>{t.label}</span>
-          </button>
-        ))}
-      </div>
-
-      <section className="tab-panel" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-        {tab === "compare" && (
-          <>
-            <PlotPanel
-              hoverF={hoverF}
-              tools={{
-                std,
-                partition,
-                onPartition: setPartition,
-                showPartition,
-                onShowPartition: setShowPartition,
-                scale,
-                onScale: setScale,
-                lineWidth,
-                onLineWidth: setLineWidth,
-                showPeaks,
-                onShowPeaks: setShowPeaks,
-                onFit: () => {
-                  setXRange(null);
-                  setFit((n) => n + 1);
-                },
-                xRange: xRange ?? undefined,
-                onXRange: setXRange,
-                span: [Math.min(r.baseline.freq[0], r.test.freq[0]), Math.max(r.baseline.freq[r.baseline.freq.length - 1], r.test.freq[r.test.freq.length - 1])],
-                partitionNote: backdrop === "dlt911" ? "Mỗi dải ghi Rxy, tô màu theo mức Bảng A.1." : undefined,
-                curves: plots.swatches,
-                onColor,
-              }}
+      <div className="detail-work">
+        <div className="detail-main card">
+        <div className="tabs" role="tablist" aria-label="Nội dung phép đo">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              id={`tab-${t.id}`}
+              aria-selected={tab === t.id}
+              aria-controls={`panel-${t.id}`}
+              className={tab === t.id ? "tab on" : "tab"}
+              title={t.tip}
+              onClick={() => setTab(t.id)}
             >
-              <Plot key={`bode${fit}`} data={plots.bode.data} layout={plots.bode.layout} height={640} onHoverX={setHoverF} onXRange={setXRange} />
-              <h3>Hiệu số biên độ ΔdB</h3>
-              <Plot key={`diff${fit}`} data={plots.diff.data} layout={plots.diff.layout} height={260} onHoverX={setHoverF} onXRange={setXRange} />
-            </PlotPanel>
-            {others.length > 0 && (
-              <details>
-                <summary>Thêm đường của kỳ khác hoặc pha khác lên đồ thị ({extra.length} đã chọn)</summary>
-                <div className="overlay-list">
-                  {others.map((t) => (
-                    <label key={t.id} className="check">
-                      <input
-                        type="checkbox"
-                        checked={extra.includes(t.id)}
-                        onChange={(e) => setExtra(e.target.checked ? [...extra, t.id] : extra.filter((x) => x !== t.id))}
-                      />
-                      {shortName(t)} <span className="muted">({t.sourceName})</span>
-                    </label>
-                  ))}
-                </div>
-              </details>
-            )}
-          </>
-        )}
+              {TAB_ICONS[t.id]}
+              <span>{t.label}</span>
+            </button>
+          ))}
+        </div>
 
-        {tab === "dlt911" && <Dlt911Tab r={r} std={std} />}
+        <section className="tab-panel" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+          {tab === "compare" && (
+            <>
+              <PlotPanel
+                hoverF={hoverF}
+                bar={
+                  <div className="plot-quick">
+                    <Choice label="Trục tần số" value={scale} onChange={setScale} options={[["log", "Log"], ["linear", "Tuyến tính"]]} />
+                    <Choice label="Đồ thị phụ" value={lower} onChange={setLower} options={[["diff", "Hiệu số ΔdB"], ["phase", "Góc pha"]]} />
+                    <button type="button" aria-pressed={showPartition} onClick={() => setShowPartition(!showPartition)}>
+                      Phân vùng
+                    </button>
+                    <button type="button" disabled={!xRange} onClick={wholeRange}>
+                      Toàn dải
+                    </button>
+                  </div>
+                }
+                tools={{
+                  std,
+                  partition,
+                  onPartition: setPartition,
+                  showPartition,
+                  onShowPartition: setShowPartition,
+                  scale,
+                  onScale: setScale,
+                  lineWidth,
+                  onLineWidth: setLineWidth,
+                  showPeaks,
+                  onShowPeaks: setShowPeaks,
+                  onFit: wholeRange,
+                  xRange: xRange ?? undefined,
+                  onXRange: setXRange,
+                  span: [Math.min(r.baseline.freq[0], r.test.freq[0]), Math.max(r.baseline.freq[r.baseline.freq.length - 1], r.test.freq[r.test.freq.length - 1])],
+                  partitionNote: backdrop === "dlt911" ? "Mỗi dải ghi Rxy, tô màu theo mức Bảng A.1." : undefined,
+                  curves: plots.swatches,
+                  onColor,
+                }}
+              >
+                <Plot key={fit} data={plots.figure.data} layout={plots.figure.layout} height={height} onHoverX={setHoverF} onXRange={setXRange} />
+              </PlotPanel>
+              {others.length > 0 && (
+                <details>
+                  <summary>Thêm đường của kỳ khác hoặc pha khác lên đồ thị ({extra.length} đã chọn)</summary>
+                  <div className="overlay-list">
+                    {others.map((t) => (
+                      <label key={t.id} className="check">
+                        <input
+                          type="checkbox"
+                          checked={extra.includes(t.id)}
+                          onChange={(e) => setExtra(e.target.checked ? [...extra, t.id] : extra.filter((x) => x !== t.id))}
+                        />
+                        {shortName(t)} <span className="muted">({t.sourceName})</span>
+                      </label>
+                    ))}
+                  </div>
+                </details>
+              )}
+            </>
+          )}
 
-        {tab === "ieee" && <IeeeMatch r={r} std={std} />}
-        {tab === "peaks" && (
-          <>
-            <p className="muted small">Đặc tả mục 6.4. Ghép đỉnh/hố của lần đo với baseline và tính độ dịch tần.</p>
-            <PeakTable pa={r.peaks} std={std} />
-          </>
-        )}
+          {tab === "dlt911" && <Dlt911Tab r={r} std={std} />}
 
-        {tab === "tb812" && (
-          <>
-            <h3>Theo dải DL/T 911 (tham khảo)</h3>
-            <p className="muted small">
-              {std.tb812.source}. {std.tb812.note} {std.tb812.data_size_note}.
-            </p>
-            <Tb812Table ranges={r.tb812Bands} std={std} />
-            <h3>Theo vùng IEC 60076-18 (tham khảo)</h3>
-            <p className="muted small">
-              {std.iec_zones.source}. {std.iec_zones.note}. Rxy tính theo công thức DL/T 911 Phụ lục A, không áp ngưỡng.
-            </p>
-            <Tb812Table ranges={r.tb812Zones} std={std} showRxy />
-          </>
-        )}
-      </section>
+          {tab === "ieee" && <IeeeMatch r={r} std={std} />}
+          {tab === "peaks" && (
+            <>
+              <p className="muted small">Đặc tả mục 6.4. Ghép đỉnh/hố của lần đo với baseline và tính độ dịch tần.</p>
+              <PeakTable pa={r.peaks} std={std} />
+            </>
+          )}
+
+          {tab === "tb812" && (
+            <>
+              <h3>Theo dải DL/T 911 (tham khảo)</h3>
+              <p className="muted small">
+                {std.tb812.source}. {std.tb812.note} {std.tb812.data_size_note}.
+              </p>
+              <Tb812Table ranges={r.tb812Bands} std={std} />
+              <h3>Theo vùng IEC 60076-18 (tham khảo)</h3>
+              <p className="muted small">
+                {std.iec_zones.source}. {std.iec_zones.note}. Rxy tính theo công thức DL/T 911 Phụ lục A, không áp ngưỡng.
+              </p>
+              <Tb812Table ranges={r.tb812Zones} std={std} showRxy />
+            </>
+          )}
+        </section>
+        </div>
+
+        <aside className="detail-side card" aria-label="Căn cứ kết luận">
+          <BandList
+            r={r}
+            std={std}
+            shown={xRange}
+            onShow={(range) => {
+              if (range) setXRange(range);
+              else wholeRange();
+              setTab("compare");
+            }}
+          />
+          {r.warnings.length > 0 && (
+            <section>
+              <h2>Cần lưu ý</h2>
+              <Warnings items={r.warnings} />
+            </section>
+          )}
+          <SetupCompare
+            r={r}
+            std={std}
+            row={rr.row}
+            byId={byId}
+            onPick={(field, id) => onPick(rr.row.key, field, id)}
+            onSetDate={(id, d) => onSetDates([[id, d]])}
+            colors={colors}
+          />
+        </aside>
+      </div>
     </div>
   );
 }
 
-/** Baseline and test side by side: file, time and test configuration, with differences marked. */
+/** Test configuration of baseline and test: what differs is shown, what is the same is folded; file and time can be changed. */
 function SetupCompare({ r, std, row, byId, onPick, onSetDate, colors }: {
   r: PairResult;
   std: Standards;
@@ -315,84 +348,155 @@ function SetupCompare({ r, std, row, byId, onPick, onSetDate, colors }: {
         })}
     </select>
   );
+  const head = (
+    <thead>
+      <tr>
+        <td></td>
+        {(["baseline", "test"] as const).map((side) => (
+          <th key={side} scope="col">
+            <span
+              className={side === "baseline" ? "curve-key base" : "curve-key test"}
+              style={{ borderTopColor: curveColor(r[side], side, colors) }}
+              aria-hidden="true"
+            />
+            {side === "baseline" ? "Baseline" : "Lần đo"}
+          </th>
+        ))}
+      </tr>
+    </thead>
+  );
+  const table = (list: typeof rows, differs: boolean) => (
+    <table className={differs ? "setup differs" : "setup"}>
+      {head}
+      <tbody>
+        {list.map((x) => (
+          <tr key={x.label}>
+            <th scope="row">{x.label}</th>
+            <td>{x.get(r.baseline) || "–"}</td>
+            <td>{x.get(r.test) || "–"}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+  const differing = rows.filter((x) => x.differs);
+  const same = rows.filter((x) => !x.differs);
   return (
-    <div className="table-wrap">
-      <table className="grid small setup-compare">
-        <thead>
-          <tr>
-            <th></th>
-            <th>
-              <span className="curve-key base" style={{ borderTopColor: curveColor(r.baseline, "baseline", colors) }} aria-hidden="true" /> Baseline
-            </th>
-            <th>
-              <span className="curve-key test" style={{ borderTopColor: curveColor(r.test, "test", colors) }} aria-hidden="true" /> Lần đo
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <th scope="row">File</th>
-            <td>{picker("baselineId", r.baseline, r.test)}</td>
-            <td>{picker("testId", r.test, r.baseline)}</td>
-          </tr>
-          <tr>
-            <th scope="row">Thời điểm đo</th>
-            {[r.baseline, r.test].map((t) => (
-              <td key={t.id} className="nowrap">
-                <DateTimeInput t={t} onSet={(d) => onSetDate(t.id, d)} />
-                {t.dateSource && <div className="muted small">Nguồn: {t.dateSource}</div>}
-              </td>
-            ))}
-          </tr>
-          {rows.map((x) => (
-            <tr key={x.label} className={x.differs ? "differs" : ""}>
-              <th scope="row">
-                {x.label}
-                {x.differs && <span className="tag-differs">Khác nhau</span>}
-              </th>
-              <td>{x.get(r.baseline) || "–"}</td>
-              <td>{x.get(r.test) || "–"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <section>
+      <h2>Cấu hình đo</h2>
+      <p className="muted small">
+        {r.group.label}. Căn lưới {r.aligned.modeLabel}, {r.aligned.freq.length} điểm từ {fmtHz(r.aligned.fLo)} đến {fmtHz(r.aligned.fHi)}.
+      </p>
+      {differing.length > 0 && (
+        <>
+          <h3>Khác nhau giữa hai lần đo</h3>
+          {table(differing, true)}
+        </>
+      )}
+      {same.length > 0 && (
+        <details>
+          <summary>{same.length} mục giống nhau</summary>
+          {table(same, false)}
+        </details>
+      )}
+      <details>
+        <summary>Đổi file, sửa thời điểm đo</summary>
+        {([["Baseline", "baselineId", r.baseline, r.test], ["Lần đo", "testId", r.test, r.baseline]] as const).map(([name, field, t, other]) => (
+          <div key={field} className="setup-file">
+            <h3>{name}</h3>
+            {picker(field, t, other)}
+            <DateTimeInput t={t} onSet={(d) => onSetDate(t.id, d)} />
+            {t.dateSource && <span className="muted small">Nguồn: {t.dateSource}</span>}
+          </div>
+        ))}
+      </details>
+    </section>
+  );
+}
+
+/** One of a few choices, side by side. */
+function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <div className="seg" role="radiogroup" aria-label={label}>
+      {options.map(([v, text]) => (
+        <button key={v} type="button" role="radio" aria-checked={value === v} className={value === v ? "on" : ""} onClick={() => onChange(v)}>
+          {text}
+        </button>
+      ))}
     </div>
   );
 }
 
-/** Rxy per band coloured by the Table A.1 level it points to, the intermediate sums, and the colour key. */
+/** Height that leaves the plots within one screen, between limits where they stay readable; narrow: a phone. */
+function usePlotSize() {
+  const measure = () => ({ height: Math.round(Math.min(660, Math.max(440, window.innerHeight - 390))), narrow: window.innerWidth < 560 });
+  const [size, setSize] = useState(measure);
+  useEffect(() => {
+    const update = () => setSize((old) => {
+      const now = measure();
+      return now.height === old.height && now.narrow === old.narrow ? old : now;
+    });
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return size;
+}
+
+/** Rxy of each band against its threshold; a band chosen here is what the plots zoom to. */
+function BandList({ r, std, shown, onShow }: {
+  r: PairResult;
+  std: Standards;
+  shown: [number, number] | null;
+  onShow: (range: [number, number] | null) => void;
+}) {
+  const bands = Object.values(r.bands);
+  const top = Math.max(4, ...bands.map((b) => b.threshold * 2));
+  const share = (v: number) => `${Math.min(100, Math.max(0, (v / top) * 100))}%`;
+  return (
+    <section>
+      <h2>Hệ số tương quan Rxy</h2>
+      {bands.map((b) => {
+        const lv = bandLevel(b.band, b.rxy, std);
+        const on = shown?.[0] === b.f_min && shown?.[1] === b.f_max;
+        return (
+          <button
+            key={b.band}
+            type="button"
+            className="band-row"
+            aria-pressed={on}
+            title={on ? "Xem lại toàn dải" : `Phóng giản đồ đến dải ${b.band}`}
+            onClick={() => onShow(on ? null : [b.f_min, b.f_max])}
+          >
+            <strong>R{b.band}</strong>
+            <span className="band-value">{fmtNum(b.rxy, std, 2)}</span>
+            <span className={`badge v-${lv?.id ?? "none"}`}>{lv?.label ?? "Không tính được"}</span>
+            <span className="band-note">
+              {fmtHzShort(b.f_min)} – {fmtHzShort(b.f_max)}, bình thường ≥ {fmtNum(b.threshold, std, 1)}
+            </span>
+            <span className="band-meter" aria-hidden="true">
+              <i style={{ width: share(b.rxy ?? 0), background: `var(--v-${lv?.id ?? "insufficient"})` }} />
+              <b style={{ left: share(b.threshold) }} />
+            </span>
+          </button>
+        );
+      })}
+      <p className="muted small">Vạch đứng là ngưỡng bình thường. Bấm một dải để phóng giản đồ đến dải đó.</p>
+    </section>
+  );
+}
+
+/** Verdict by Table A.1, the intermediate sums, and the colour key. */
 function Dlt911Tab({ r, std }: { r: PairResult; std: Standards }) {
   const bands = Object.values(r.bands);
   const levels = levelConditions(std, (v) => fmtNum(v, std, 1));
   return (
     <>
-      <div className="band-tiles">
-        {bands.map((b) => {
-          const lv = bandLevel(b.band, b.rxy, std);
-          return (
-            <div key={b.band} className={`band-tile v-${lv?.id ?? "none"}`}>
-              <div className="band-tile-head">
-                <strong>R{b.band}</strong>
-                <span>
-                  {fmtHzShort(b.f_min)} – {fmtHzShort(b.f_max)}
-                </span>
-              </div>
-              <div className="band-tile-value">{fmtNum(b.rxy, std, 3)}</div>
-              <div className="band-tile-foot">
-                <span>Ngưỡng bình thường ≥ {fmtNum(b.threshold, std, 1)}</span>
-                <span className="band-tile-level">{lv?.label ?? "Không tính được"}</span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
       <section className={`statement lv-border-${r.classification.id}`}>
         <p className="statement-text">
           Kết luận theo Bảng A.1: <LevelBadge c={r.classification} />
         </p>
         <p className="muted small">
-          Bảng A.1 được xét từ mức nặng đến mức nhẹ, mức đầu tiên thỏa điều kiện là kết luận. Màu của từng ô là mức mà riêng hệ số của
+          Bảng A.1 được xét từ mức nặng đến mức nhẹ, mức đầu tiên thỏa điều kiện là kết luận. Màu của từng dải là mức mà riêng hệ số của
           dải đó chỉ ra. Căn cứ: {r.classification.source}.
         </p>
         {r.classification.note && <p className="note">{r.classification.note}</p>}

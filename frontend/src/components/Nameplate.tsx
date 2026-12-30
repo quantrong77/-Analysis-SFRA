@@ -18,28 +18,21 @@ interface Props {
 }
 
 /**
- * Context header of every transformer view, styled after a transformer rating plate:
- * identity, the two sessions compared, the grid mode and the overall verdict.
+ * Context header of every transformer view: identity, the two sessions compared, the grid mode
+ * and the overall verdict, on one line so the results below start high on the screen.
  */
 export default function Nameplate({ group, name, place, manufacturer, year, worst, mode, onMode, onSessions }: Props) {
   const single = group.sessions.length < 2;
+  const facts = [
+    `SCT ${group.serialNumber || group.key}`,
+    place || group.locations.join(", ") || "chưa ghi vị trí",
+    ...[manufacturer, year].filter(Boolean),
+  ];
   return (
     <section className="plate" aria-label="Máy biến áp đang xem">
-      <div className="plate-cell plate-name">
-        <span className="plate-k">Máy biến áp</span>
-        <span className="plate-v plate-big">{name || group.key}</span>
-      </div>
-      <div className="plate-cell">
-        <span className="plate-k">Số chế tạo</span>
-        <span className="plate-v">{group.serialNumber || group.key}</span>
-      </div>
-      <div className="plate-cell">
-        <span className="plate-k">Vị trí</span>
-        <span className="plate-v">{place || group.locations.join(", ") || "Chưa ghi"}</span>
-      </div>
-      <div className="plate-cell">
-        <span className="plate-k">Hãng, năm sản xuất</span>
-        <span className="plate-v">{[manufacturer, year].filter(Boolean).join(", ") || "Chưa ghi"}</span>
+      <div className="plate-id">
+        <span className="plate-name">{name || group.key}</span>
+        <span className="muted small">{facts.join(", ")}</span>
       </div>
       <label className="plate-cell">
         <span className="plate-k">Baseline</span>
@@ -71,9 +64,9 @@ export default function Nameplate({ group, name, place, manufacturer, year, wors
           ))}
         </select>
       </label>
-      <div className={`plate-cell plate-verdict v-${worst?.id ?? "none"}`}>
+      <div className="plate-verdict">
         <span className="plate-k">Đánh giá chung</span>
-        <span className="plate-v">{worst ? worst.label : single ? "Một kỳ đo, chưa so sánh" : "Chưa có cặp"}</span>
+        <span className={`plate-v v-${worst?.id ?? "none"}`}>{worst ? worst.label : single ? "Một kỳ đo, chưa so sánh" : "Chưa có cặp"}</span>
       </div>
     </section>
   );

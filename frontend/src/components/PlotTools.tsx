@@ -314,7 +314,13 @@ const ZoneIcon = (
  * opens a menu: the plot settings as a column on the left, and the note of the frequency zone
  * under the mouse, shown next to the pointer.
  */
-export function PlotPanel({ tools, hoverF, children }: { tools: Props; hoverF: number | null; children: ReactNode }) {
+export function PlotPanel({ tools, hoverF, bar, children }: {
+  tools: Props;
+  hoverF: number | null;
+  /** controls of the screen, in place of the hint about the right-click menu */
+  bar?: ReactNode;
+  children: ReactNode;
+}) {
   const [prefs, setPrefs] = usePanelPrefs();
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
@@ -380,7 +386,7 @@ export function PlotPanel({ tools, hoverF, children }: { tools: Props; hoverF: n
       )}
       <div className="plot-main">
         <div className="plot-bar">
-          <span className="muted small">Nhấp chuột phải vào giản đồ để mở menu.</span>
+          {bar ?? <span className="muted small">Nhấp chuột phải vào giản đồ để mở menu.</span>}
           <span className="plot-bar-tools">
             <button
               type="button"

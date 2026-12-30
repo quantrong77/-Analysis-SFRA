@@ -232,6 +232,35 @@ export function bodeFigure(
   };
 }
 
+/**
+ * One tall magnitude plot with a smaller one below on the same frequency axis:
+ * the difference between the two curves, or the phase.
+ */
+export function detailFigure(
+  r: TwoTraces & Pick<PairResult, "aligned">, std: Standards, lower: "diff" | "phase",
+  extras: Trace[] = [], markers: Record<string, unknown>[] = [], opt: PlotOptions = {},
+): Figure {
+  const bode = bodeFigure(r, std, extras, undefined, markers, { ...opt, labelRows: [0.995] });
+  const { yaxis, yaxis2 } = bode.layout as Record<string, Record<string, unknown>>;
+  const layout = {
+    ...bode.layout,
+    xaxis: { ...(bode.layout.xaxis as object), title: { text: "Tần số (Hz)", standoff: 6 } },
+    margin: { l: 62, r: 14, t: 24, b: 56 },
+    legend: { orientation: "h", y: 1.01, yanchor: "bottom", x: 0 },
+    yaxis: { ...yaxis, domain: [0.34, 1] },
+    yaxis2: { ...yaxis2, domain: [0, 0.27] },
+  };
+  if (lower === "phase") return { data: bode.data, layout };
+  const diff = diffFigure(r, std, opt);
+  // curves that agree within 1 dB keep a ±1 dB scale: autorange would blow rounding noise up to full height
+  const { xDb, yDb } = r.aligned;
+  const small = yDb.every((v, i) => !(Math.abs(v - xDb[i]) > 1));
+  return {
+    data: [...bode.data.filter((d) => (d as { yaxis?: string }).yaxis !== "y2"), ...diff.data.map((d) => ({ ...(d as object), showlegend: false, yaxis: "y2" }))],
+    layout: { ...layout, yaxis2: { ...(diff.layout.yaxis as object), title: { text: "ΔdB" }, domain: [0, 0.27], ...(small ? { range: [-1.1, 1.1] } : {}) } },
+  };
+}
+
 export function diffFigure(r: Pick<PairResult, "aligned">, std: Standards, opt: PlotOptions = {}): Figure {
   const a = r.aligned;
   return {

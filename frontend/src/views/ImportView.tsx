@@ -221,17 +221,32 @@ function MeasurementFields({ t, onSet }: { t: Trace; onSet: (m: MeasurementId | 
   );
 }
 
+/** Number of a step, a tick once it is done */
+function StepMark({ n, done }: { n: string; done: boolean }) {
+  return (
+    <span className={done ? "step done" : "step"} aria-hidden="true">
+      {done ? (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m5 12.5 4.5 4.5L19 7.5" />
+        </svg>
+      ) : (
+        n
+      )}
+    </span>
+  );
+}
+
 const ACCEPT = ".csv,.sfra,.frax,.xml,.txt,.dat";
 
 const FRAME_TEXT: Record<FileRole, { step: string; title: string; hint: string; empty: string }> = {
   baseline: {
-    step: "1",
+    step: "2",
     title: "File baseline (kỳ cơ sở)",
     hint: "Lần đo trước dùng làm chuẩn so sánh, thường là lần đo khi lắp đặt hoặc khi máy còn tốt.",
     empty: "Chưa có file baseline.",
   },
   test: {
-    step: "2",
+    step: "3",
     title: "File lần đo cần đánh giá",
     hint: "Lần đo mới, được so với baseline theo DL/T 911-2004.",
     empty: "Chưa có file lần đo.",
@@ -295,19 +310,19 @@ function LoadFrame(p: {
   };
   const e = p.group ? sideFiles(p.group, p.traces, p.roles, p.role) : null;
   const has = e && (e.files.length > 0 || e.undated.length > 0);
+  // said only when the files carry another serial number than the device they were put in
+  const written = e
+    ? [...new Set([...e.files, ...e.undated].map((t) => t.transformerKeyOriginal).filter(Boolean))]
+    : [];
   return (
-    <section className={`load-frame ${p.role}`} aria-labelledby={`frame-${p.role}`}>
+    <section className={`load-frame card ${p.role}`} aria-labelledby={`frame-${p.role}`}>
       <div className="frame-head">
-        <span className="step" aria-hidden="true">
-          {text.step}
-        </span>
-        <div>
-          <h2 id={`frame-${p.role}`}>{text.title}</h2>
-          <p className="muted small">{text.hint}</p>
-        </div>
+        <StepMark n={text.step} done={!!e && e.files.length > 0 && !e.undated.length} />
+        <h2 id={`frame-${p.role}`}>{text.title}</h2>
       </div>
+      {!has && <p className="muted small">{text.hint}</p>}
       <div
-        className={`dropzone compact${drag ? " drag" : ""}`}
+        className={`dropzone${drag ? " drag" : ""}`}
         onDragOver={(ev) => {
           ev.preventDefault();
           setDrag(true);
@@ -319,17 +334,13 @@ function LoadFrame(p: {
           take(ev.dataTransfer.files);
         }}
       >
-        <div>
-          <strong>Kéo thả file vào đây</strong>
-          <div className="row gap wrap">
-            <button className="primary" onClick={() => fileInput.current?.click()} disabled={p.busy}>
-              Chọn file…
-            </button>
-            <button onClick={() => dirInput.current?.click()} disabled={p.busy}>
-              Chọn thư mục…
-            </button>
-          </div>
-        </div>
+        <span className="muted small">Kéo thả file vào đây</span>
+        <button className={has ? "" : "primary"} onClick={() => fileInput.current?.click()} disabled={p.busy}>
+          Chọn file…
+        </button>
+        <button onClick={() => dirInput.current?.click()} disabled={p.busy}>
+          Thư mục…
+        </button>
         <input ref={fileInput} type="file" multiple accept={ACCEPT} hidden onChange={(ev) => take(ev.target.files)} />
         <input
           ref={dirInput}
@@ -346,36 +357,19 @@ function LoadFrame(p: {
         </p>
       ) : (
         <div className="frame-group">
-          <dl className="side-info">
-            {e.files.length > 0 && (
-              <div>
-                <dt>Ngày đo</dt>
-                <dd>
-                  <strong>{sessionLabel(e.session)}</strong>
-                  <SessionDateEdit key={e.session} session={e.session} files={e.files} onSetDate={p.onSetDates} />
-                </dd>
-              </div>
-            )}
-            {e.files.length > 0 && (
-              <div>
-                <dt>Đường đo</dt>
-                <dd>{e.files.length}</dd>
-              </div>
-            )}
-            {(() => {
-              const written = [...new Set([...e.files, ...e.undated].map((t) => t.transformerKeyOriginal).filter(Boolean))];
-              return written.length ? (
-                <div>
-                  <dt>Trong file ghi</dt>
-                  <dd className="muted small">SCT {written.join(", ")}, đã gán vào thiết bị đang chọn</dd>
-                </div>
-              ) : null;
-            })()}
-          </dl>
+          {e.files.length > 0 && (
+            <div className="frame-facts">
+              <span>
+                Ngày đo <strong>{sessionLabel(e.session)}</strong>
+              </span>
+              <SessionDateEdit key={e.session} session={e.session} files={e.files} onSetDate={p.onSetDates} />
+            </div>
+          )}
+          {written.length > 0 && <p className="muted small">Trong file ghi SCT {written.join(", ")}, đã gán vào thiết bị đang chọn.</p>}
           {e.undated.length > 0 && <UndatedForm files={e.undated} onSetDates={p.onSetDates} />}
           {e.files.length > 0 && (
             <details>
-              <summary>Danh sách ({e.files.length})</summary>
+              <summary>{e.files.length} đường đo</summary>
               <ul className="frame-files">
                 {e.files.map((t) => (
                   <li key={t.id}>
@@ -429,50 +423,46 @@ function TargetPicker(p: {
   const s = g ? groupStatus(g) : null;
   const at = p.target ? locate(p.tree, p.target) : null;
   return (
-    <section className="target-bar" aria-label="Thiết bị nhận file">
-      <div className="target-row">
-        <span className="step" aria-hidden="true">
-          0
-        </span>
-        <label className="field">
-          <span>Thiết bị nhận file</span>
-          <select
-            value={p.fresh ? NEW_FROM_FILE : (p.target ?? "")}
-            onChange={(e) => (e.target.value === NEW_FROM_FILE ? p.onFresh() : p.onSelect(e.target.value))}
-          >
-            {!p.target && !p.fresh && <option value="">— chọn thiết bị —</option>}
-            {p.tree.stations.map((st) => (
-              <optgroup key={st.id} label={st.name}>
-                {p.tree.equipment
-                  .filter((e) => e.stationId === st.id)
-                  .flatMap((e) =>
-                    p.tree.units
-                      .filter((u) => u.equipmentId === e.id)
-                      .sort((a, b) => PHASES.indexOf(a.phase) - PHASES.indexOf(b.phase))
-                      .map((u) => (
-                        <option key={u.serial} value={u.serial}>
-                          {e.name}, {phaseLabel(u.phase)}, SCT {u.serial}
-                        </option>
-                      )),
-                  )}
-              </optgroup>
-            ))}
-            {loose.length > 0 && (
-              <optgroup label="Chưa có trong cây thiết bị">
-                {loose.map((x) => (
-                  <option key={x.key} value={x.key}>
-                    SCT {x.key}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            <option value={NEW_FROM_FILE}>+ Thiết bị mới, lấy từ thông tin trong file</option>
-          </select>
-        </label>
-        <button type="button" className="link" onClick={p.onDevices}>
-          Khai báo thiết bị, pha ở mục Thiết bị
-        </button>
+    <section className="target-bar card" aria-labelledby="frame-target">
+      <div className="frame-head">
+        <StepMark n="1" done={!!p.target && !p.fresh} />
+        <h2 id="frame-target">Thiết bị nhận file</h2>
       </div>
+      <label>
+        <span className="visually-hidden">Thiết bị nhận file</span>
+        <select
+          value={p.fresh ? NEW_FROM_FILE : (p.target ?? "")}
+          onChange={(e) => (e.target.value === NEW_FROM_FILE ? p.onFresh() : p.onSelect(e.target.value))}
+        >
+          {!p.target && !p.fresh && <option value="">— chọn thiết bị —</option>}
+          {p.tree.stations.map((st) => (
+            <optgroup key={st.id} label={st.name}>
+              {p.tree.equipment
+                .filter((e) => e.stationId === st.id)
+                .flatMap((e) =>
+                  p.tree.units
+                    .filter((u) => u.equipmentId === e.id)
+                    .sort((a, b) => PHASES.indexOf(a.phase) - PHASES.indexOf(b.phase))
+                    .map((u) => (
+                      <option key={u.serial} value={u.serial}>
+                        {e.name}, {phaseLabel(u.phase)}, SCT {u.serial}
+                      </option>
+                    )),
+                )}
+            </optgroup>
+          ))}
+          {loose.length > 0 && (
+            <optgroup label="Chưa có trong cây thiết bị">
+              {loose.map((x) => (
+                <option key={x.key} value={x.key}>
+                  SCT {x.key}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          <option value={NEW_FROM_FILE}>+ Thiết bị mới, lấy từ thông tin trong file</option>
+        </select>
+      </label>
       {p.fresh ? (
         <p className="target-path">Các file nạp lần tới tạo một thiết bị mới theo trạm, tên thiết bị, pha và số chế tạo ghi trong file.</p>
       ) : (
@@ -483,10 +473,10 @@ function TargetPicker(p: {
           </p>
         )
       )}
-      <p className="muted small">
-        Mọi file nạp ở khung 1 và khung 2 vào đúng thiết bị này, không theo số chế tạo, pha ghi trong file. Bảng bên dưới chỉ hiện file của thiết bị
-        này.
-      </p>
+      <p className="muted small">Mọi file nạp ở bước 2 và bước 3 vào đúng thiết bị này, không theo số chế tạo, pha ghi trong file.</p>
+      <button type="button" className="link" onClick={p.onDevices}>
+        Khai báo thiết bị, pha
+      </button>
     </section>
   );
 }
@@ -564,6 +554,9 @@ export default function ImportView(p: Props) {
   const filtering = onlyProblems && problems > 0 && problems < rows.length;
   const shown = filtering ? rows.filter((x) => x.problem) : rows;
 
+  // the day of each side is in the table head; a file of another day still shows its own
+  const twoSessions = !!g && g.baselineSession !== g.testSession;
+
   const toggleEdit = (key: string) =>
     setEditing((s) => {
       const n = new Set(s);
@@ -578,8 +571,8 @@ export default function ImportView(p: Props) {
         <div>
           <h1>Nhập dữ liệu</h1>
           <p className="lede">
-            Chọn thiết bị (bước 0), nạp file baseline ở khung 1, file lần đo ở khung 2, kiểm tra các cặp ở bước 3 rồi tính. File được đọc ngay trong trình
-            duyệt, không tải lên máy chủ.
+            File được đọc ngay trong trình duyệt, không tải lên máy chủ. Đọc được FRA Data v2.0 (.csv), Doble SFRA (.sfra), Megger FRAX
+            (.frax, .csv) và CSV khác (ánh xạ cột một lần).
           </p>
         </div>
         <div className="row gap wrap">
@@ -605,29 +598,25 @@ export default function ImportView(p: Props) {
           />
         </div>
       </header>
-      <p className="muted small formats">
-        Đọc được: FRA Data v2.0 (.csv), Doble SFRA (.sfra), Megger FRAX (.frax và .csv, nhiều phép đo trong một file), CSV khác (ánh xạ cột một lần).
-      </p>
       {p.notice && (
         <p className="notice" role="status">
           {p.notice}
         </p>
       )}
 
-      <TargetPicker
-        tree={p.devices}
-        groups={p.groups}
-        target={target}
-        fresh={fresh || !target}
-        onSelect={(k) => {
-          setFresh(false);
-          p.onSelect(k);
-        }}
-        onFresh={() => setFresh(true)}
-        onDevices={p.onDevices}
-      />
-
       <div className="load-frames">
+        <TargetPicker
+          tree={p.devices}
+          groups={p.groups}
+          target={target}
+          fresh={fresh || !target}
+          onSelect={(k) => {
+            setFresh(false);
+            p.onSelect(k);
+          }}
+          onFresh={() => setFresh(true)}
+          onDevices={p.onDevices}
+        />
         {frame("baseline")}
         {frame("test")}
       </div>
@@ -663,27 +652,31 @@ export default function ImportView(p: Props) {
         </div>
       )}
 
-      <section className="pair-frame" aria-labelledby="frame-pairs">
+      <section className="pair-frame card" aria-labelledby="frame-pairs">
         <div className="frame-head">
-          <span className="step" aria-hidden="true">
-            3
-          </span>
-          <div className="pair-head-text">
-            <h2 id="frame-pairs">Kiểm tra cặp đo{g ? `: máy ${g.key}` : ""}</h2>
-            <p className="muted small">
-              {g && status
-                ? `${identityLine(g.key, p.identity[g.key])}. App ghép file baseline với file lần đo theo STT và ký hiệu phép đo.`
-                : target
-                  ? `Chưa có file cho số chế tạo ${target}. Nạp file ở khung 1 và khung 2, các cặp đo sẽ hiện ở đây.`
-                  : "Nạp file ở khung 1 và khung 2, các cặp đo sẽ hiện ở đây."}
-            </p>
-          </div>
+          <StepMark n="4" done={!!status && status.tone === "ok" && !problems} />
+          <h2 id="frame-pairs">Kiểm tra cặp đo{g ? `: máy ${g.key}` : ""}</h2>
           {status && status.hasBase && status.hasTest && (
             <span className={`pair-summary ${status.tone}`}>
               {status.paired}/{g!.rows.length} cặp ghép đủ
             </span>
           )}
+          {problems > 0 && problems < rows.length && (
+            <div className="seg" role="radiogroup" aria-label="Lọc cặp đo">
+              <button type="button" role="radio" aria-checked={!filtering} className={filtering ? "" : "on"} onClick={() => setOnlyProblems(false)}>
+                Tất cả ({rows.length})
+              </button>
+              <button type="button" role="radio" aria-checked={filtering} className={filtering ? "on" : ""} onClick={() => setOnlyProblems(true)}>
+                Cần xem ({problems})
+              </button>
+            </div>
+          )}
         </div>
+        <p className="muted small">
+          {g && status
+            ? `${identityLine(g.key, p.identity[g.key])}. File baseline được ghép với file lần đo theo STT và ký hiệu phép đo.`
+            : `${target ? `Chưa có file cho số chế tạo ${target}. ` : ""}Nạp file ở bước 2 và bước 3, các cặp đo sẽ hiện ở đây để kiểm tra trước khi tính.`}
+        </p>
 
         {g && (
           <>
@@ -719,16 +712,16 @@ export default function ImportView(p: Props) {
 
             {sameDay && (
               <p className="note">
-                File ở khung 1 và khung 2 cùng ngày đo {sessionLabel(g.testSession)}. App phân kỳ đo theo ngày, nên cần sửa ngày đo của một bên (nút Sửa ngày
-                ở khung 1 hoặc khung 2).
+                File ở bước 2 và bước 3 cùng ngày đo {sessionLabel(g.testSession)}. App phân kỳ đo theo ngày, nên cần sửa ngày đo của một bên (nút Sửa ngày
+                ở bước 2 hoặc bước 3).
               </p>
             )}
             {!sameDay && side && (
               <div className="note">
                 <p>
                   {side === "test"
-                    ? `Máy ${g.key} mới có lần đo ${sessionLabel(g.testSession)}, chưa có baseline. Nạp file của kỳ trước (cùng số chế tạo) ở khung 1.`
-                    : `Máy ${g.key} mới có baseline ${sessionLabel(g.testSession)}. Nạp file lần đo cần đánh giá ở khung 2.`}
+                    ? `Máy ${g.key} mới có lần đo ${sessionLabel(g.testSession)}, chưa có baseline. Nạp file của kỳ trước (cùng số chế tạo) ở bước 2.`
+                    : `Máy ${g.key} mới có baseline ${sessionLabel(g.testSession)}. Nạp file lần đo cần đánh giá ở bước 3.`}
                 </p>
                 <ul>
                   {p.groups.length > 1 && <li>File kỳ kia ghi số chế tạo khác: đổi hoặc gộp số chế tạo trong mục Công cụ của máy này bên dưới.</li>}
@@ -749,20 +742,14 @@ export default function ImportView(p: Props) {
             {/* files without a date that were not loaded through a frame are dated here */}
             <MeasurementTimes g={g} list={list.filter((t) => t.testDate || !p.roles[t.sha256])} onSetDate={p.onSetDate} />
 
-            {problems > 0 && problems < rows.length && (
-              <label className="check pair-filter">
-                <input type="checkbox" checked={onlyProblems} onChange={(e) => setOnlyProblems(e.target.checked)} />
-                Chỉ hiện {problems} dòng cần xem lại
-              </label>
-            )}
             <div className="table-wrap">
               <table className="grid pair-table">
                 <thead>
                   <tr>
                     <th className="num">STT</th>
                     <th>Phép đo</th>
-                    <th>Baseline</th>
-                    <th>Lần đo</th>
+                    <th>Baseline{twoSessions ? ` ${sessionLabel(g.baselineSession)}` : ""}</th>
+                    <th>Lần đo{twoSessions ? ` ${sessionLabel(g.testSession)}` : ""}</th>
                     <th>Trạng thái</th>
                     <th>
                       <span className="visually-hidden">Thao tác</span>
@@ -815,10 +802,10 @@ export default function ImportView(p: Props) {
                         </select>
                       );
                     };
-                    const cell = (t?: Trace) =>
+                    const cell = (t: Trace | undefined, session: string) =>
                       t ? (
                         <>
-                          <span className="pair-date">{sessionLabel(dayKey(t.testDate))}</span>
+                          {!(twoSessions && dayKey(t.testDate) === session) && <span className="pair-date">{sessionLabel(dayKey(t.testDate))}</span>}
                           <span className="file-name" title={t.sourceName}>
                             {t.sourceName}
                           </span>
@@ -828,20 +815,29 @@ export default function ImportView(p: Props) {
                       );
                     const edited = r.candidates.some((id) => byId.get(id)?.measurementOriginal);
                     return (
-                      <tr key={r.key} className={problem && problem !== "quality" ? "dim" : ""}>
+                      <tr key={r.key} className={[problem && problem !== "quality" ? "miss" : "", open ? "open" : ""].join(" ").trim()}>
                         <td className="num">{r.index ?? "–"}</td>
-                        <td>
+                        <td className="pair-name">
                           <strong>{r.label}</strong>
                           {edited && <div className="muted small">Đã sửa phép đo</div>}
                         </td>
-                        <td className="pair-file">{open ? sel("baselineId", base) : cell(base)}</td>
-                        <td className="pair-file">{open ? sel("testId", test) : cell(test)}</td>
-                        <td>
+                        <td className="pair-file" data-side="Baseline">
+                          {open ? sel("baselineId", base) : cell(base, g.baselineSession)}
+                        </td>
+                        <td className="pair-file" data-side="Lần đo">
+                          {open ? sel("testId", test) : cell(test, g.testSession)}
+                        </td>
+                        <td className="pair-state">
                           {problem === "missing-base" && <span className="state changed">Thiếu baseline</span>}
                           {problem === "missing-test" && <span className="state changed">Thiếu lần đo</span>}
                           {problem === "same" && <span className="state changed">Trùng một file</span>}
                           {(problem === null || problem === "quality") && <span className="state unchanged">Đủ cặp</span>}
-                          {warns.length > 0 && <Warnings items={warns} compact />}
+                          {warns.length > 0 && (
+                            <details>
+                              <summary>{warns.length} cảnh báo</summary>
+                              <Warnings items={warns} compact />
+                            </details>
+                          )}
                         </td>
                         <td className="pair-actions">
                           <button type="button" className="link" aria-expanded={open} onClick={() => toggleEdit(r.key)}>

@@ -75,6 +75,7 @@ export default function App() {
           <StorageAlert files={data.files} onRetry={act.retrySave} />
           {/* a new screen starts without the error of the previous one */}
           <ErrorBoundary key={view} onHome={() => setView("overview")}>
+          {RESULT_VIEWS.has(view) && group && <ResultTabs view={view} onView={setView} disabled={disabled} />}
           {RESULT_VIEWS.has(view) && group && info && (
             <Nameplate
               group={group}
@@ -97,7 +98,6 @@ export default function App() {
               </button>
             </section>
           )}
-          {RESULT_VIEWS.has(view) && group && <ResultTabs view={view} onView={setView} disabled={disabled} />}
           {view === "overview" && (
             <DevicesView
               std={std}
