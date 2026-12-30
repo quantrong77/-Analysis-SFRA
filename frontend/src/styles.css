@@ -532,6 +532,18 @@ html {
 .panel.error {
   border-top-color: var(--test);
 }
+/* data may be lost: stands out above every screen */
+.storage-error {
+  margin-bottom: 20px;
+  padding: 12px 14px;
+  border-top: 0;
+  border-left: 4px solid var(--v-severe);
+  background: var(--v-severe-bg);
+  color: var(--v-severe);
+}
+.storage-error p {
+  margin: 0 0 10px;
+}
 .panel.empty {
   border: 1px dashed var(--rule-strong);
   border-radius: var(--radius);

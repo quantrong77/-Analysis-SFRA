@@ -115,6 +115,9 @@ export function applyFileNaming(t: Trace, fallbackLabel: string): void {
   }
 }
 
+/** Group key of files that name neither a serial number nor a location */
+export const NO_SERIAL = "(không rõ số chế tạo)";
+
 export function transformerKeyOf(serial: string, ...others: string[]): string {
-  return serial.trim() || others.map((o) => o.trim()).find(Boolean) || "(không rõ số chế tạo)";
+  return serial.trim() || others.map((o) => o.trim()).find(Boolean) || NO_SERIAL;
 }

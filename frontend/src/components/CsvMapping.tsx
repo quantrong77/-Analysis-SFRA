@@ -5,8 +5,11 @@ import { signatureOf, type CsvProfile, type CsvSniff } from "../core/parsers/gen
 
 export interface PendingMapping {
   filename: string;
+  sha256: string;
   bytes: Uint8Array;
   sniff: CsvSniff;
+  /** loaded as a new device whose serial number is not known before the file is read */
+  newDevice?: boolean;
 }
 
 interface Props {

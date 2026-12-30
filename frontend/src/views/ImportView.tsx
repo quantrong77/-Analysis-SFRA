@@ -11,7 +11,7 @@ import { Warnings } from "../components/common";
 import type { CsvProfile } from "../core/parsers";
 import { signatureOf } from "../core/parsers/genericCsv";
 import { canPickFolder } from "../storage/saveFile";
-import { dayKey, sessionLabel, setSessions, singleSide, type FileRole, type LoadError } from "../workspace";
+import { dayKey, sessionLabel, setSessions, sideFiles, singleSide, type FileRole, type LoadError } from "../workspace";
 
 interface Props {
   std: Standards;
@@ -23,9 +23,10 @@ interface Props {
   roles: Record<string, FileRole>;
   /**
    * Load files of one frame into one serial number: `groupKey`, or (none chosen) the serial number
-   * most of the files carry, which then joins the device register
+   * most of the files carry, which then joins the device register. Resolves to the serial number the
+   * files went to, null while it is not known (nothing read, or columns still to be mapped)
    */
-  onFiles: (files: File[], groupKey?: string, role?: FileRole, merge?: boolean) => void;
+  onFiles: (files: File[], groupKey?: string, role?: FileRole, merge?: boolean) => Promise<string | null>;
   onSaveGroup: (groupKey: string) => void;
   onSaveAll: () => void;
   onDeleteGroup: (groupKey: string) => void;
@@ -53,7 +54,8 @@ interface Props {
   /** open the device register, to declare substations, equipment, phases and serial numbers */
   onDevices: () => void;
   pending: PendingMapping[];
-  onMap: (profile: CsvProfile, item: PendingMapping) => void;
+  /** Resolves to the serial number of the new device made from the files, null when there is none */
+  onMap: (profile: CsvProfile, item: PendingMapping) => Promise<string | null>;
   onSkipPending: (item: PendingMapping) => void;
   /** Change the transformer (serial number) of files; empty key restores the value read from the file */
   onSetTransformer: (sha256s: string[], key: string, fromGroup?: string) => void;
@@ -261,17 +263,6 @@ function UndatedForm({ files, onSetDates }: { files: Trace[]; onSetDates: (edits
   );
 }
 
-/** Files of one side of the comparison for a transformer: the session's files, and files of that frame still without a date */
-function sideFiles(g: TransformerGroup, traces: Trace[], roles: Record<string, FileRole>, role: FileRole) {
-  const list = traces.filter((t) => t.transformerKey === g.key);
-  const side = singleSide(g);
-  // one session only: it belongs to the side its files were loaded on
-  const session = side ? (side === role ? g.testSession : null) : role === "baseline" ? g.baselineSession : g.testSession;
-  const files = session && session !== UNKNOWN_DAY ? list.filter((t) => dayKey(t.testDate) === session) : [];
-  const undated = list.filter((t) => !t.testDate && roles[t.sha256] === role);
-  return { session, files, undated };
-}
-
 /**
  * Loading frame for one side of the comparison: its own drop zone, then what it holds for the
  * transformer in view (day of the session, number of curves, files), with the session date editable.
@@ -356,7 +347,7 @@ function LoadFrame(p: {
       ) : (
         <div className="frame-group">
           <dl className="side-info">
-            {e.files.length > 0 && e.session && (
+            {e.files.length > 0 && (
               <div>
                 <dt>Ngày đo</dt>
                 <dd>
@@ -513,8 +504,9 @@ export default function ImportView(p: Props) {
   const byId = useMemo(() => new Map(p.traces.map((t) => [t.id, t])), [p.traces]);
   // "new from the files": the next load creates its device; any choice of device ends it
   const [fresh, setFresh] = useState(false);
-  // the serial number chosen may have no file yet (declared in the device register)
-  const declared = !!p.activeKey && p.devices.units.some((u) => u.serial === p.activeKey);
+  // the serial number chosen may have no file yet (declared in the device register), or files just
+  // loaded whose group is built one render later: no other device takes its place
+  const declared = !!p.activeKey && (p.devices.units.some((u) => u.serial === p.activeKey) || p.traces.some((t) => t.transformerKey === p.activeKey));
   const g = fresh ? null : (p.groups.find((x) => x.key === p.activeKey) ?? (declared ? null : (p.groups[0] ?? null)));
   const target = fresh ? null : (g?.key ?? (declared ? p.activeKey : null));
   const [editing, setEditing] = useState<Set<string>>(new Set());
@@ -531,6 +523,8 @@ export default function ImportView(p: Props) {
     if (fresh && p.activeKey && p.activeKey !== lastActive.current) setFresh(false);
     lastActive.current = p.activeKey;
   }, [p.activeKey, fresh]);
+  // ... or joined the device already in work, which leaves activeKey as it was
+  const endFresh = (loaded: Promise<string | null>) => void loaded.then((key) => key && setFresh(false));
 
   const frame = (role: FileRole) => (
     <LoadFrame
@@ -540,7 +534,7 @@ export default function ImportView(p: Props) {
       group={g}
       traces={p.traces}
       roles={p.roles}
-      onLoad={(files) => p.onFiles(files, target ?? undefined, role, true)}
+      onLoad={(files) => endFresh(p.onFiles(files, target ?? undefined, role, true))}
       onRestore={p.onRestore}
       onSetDates={p.onSetDates}
       onRemove={p.onRemove}
@@ -647,10 +641,10 @@ export default function ImportView(p: Props) {
             dụng cho các file cùng dòng tiêu đề lần sau.
           </p>
           <CsvMapping
-            key={p.pending[0].filename}
+            key={p.pending[0].sha256}
             item={p.pending[0]}
             sameHeaderCount={p.pending.filter((x) => signatureOf(x.sniff.headers) === signatureOf(p.pending[0].sniff.headers)).length}
-            onSubmit={(profile) => p.onMap(profile, p.pending[0])}
+            onSubmit={(profile) => endFresh(p.onMap(profile, p.pending[0]))}
             onCancel={() => p.onSkipPending(p.pending[0])}
           />
         </div>

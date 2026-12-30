@@ -89,6 +89,10 @@ export class SfraStore {
     await done(tx);
   }
 
+  async countFiles(): Promise<number> {
+    return req(this.db.transaction(FILES, "readonly").objectStore(FILES).count());
+  }
+
   async listFiles(): Promise<StoredFile[]> {
     const tx = this.db.transaction(FILES, "readonly");
     const all = await req(tx.objectStore(FILES).getAll() as IDBRequest<StoredFile[]>);
@@ -96,9 +100,11 @@ export class SfraStore {
     return all.map((f) => ({ ...f, bytes: f.bytes instanceof Uint8Array ? f.bytes : new Uint8Array(f.bytes as ArrayBufferLike) }));
   }
 
-  async deleteFile(sha256: string): Promise<void> {
+  /** All of the files or, when one cannot be deleted, none */
+  async deleteFiles(shas: Iterable<string>): Promise<void> {
     const tx = this.db.transaction(FILES, "readwrite");
-    tx.objectStore(FILES).delete(sha256);
+    const s = tx.objectStore(FILES);
+    for (const sha of shas) s.delete(sha);
     await done(tx);
   }
 
@@ -125,6 +131,12 @@ export class SfraStore {
     this.db.close();
   }
 }
+
+/** Why the browser storage refused, for the user */
+export const storageReason = (e: unknown): string => {
+  const { name, message } = (e ?? {}) as { name?: string; message?: string };
+  return name === "QuotaExceededError" ? "bộ nhớ dành cho trang này đã đầy" : message || "không rõ nguyên nhân";
+};
 
 /** Ask the browser not to evict the data under storage pressure (best effort). */
 export async function requestPersistence(): Promise<boolean> {

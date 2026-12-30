@@ -3,6 +3,7 @@ import { transformerConclusion } from "./core/rules";
 import { NeedsMappingError, parseFile, type CsvProfile } from "./core/parsers";
 import ErrorBoundary from "./components/ErrorBoundary";
 import type { PendingMapping } from "./components/CsvMapping";
+import { NO_SERIAL } from "./core/parsers/common";
 import { signatureOf } from "./core/parsers/genericCsv";
 import { measurementIdOf, sameMeasurementId, withMeasurementId, type TransformerGroup } from "./core/pairing";
 import type { GridMode } from "./core/resample";
@@ -13,7 +14,7 @@ import type { Trace } from "./core/types";
 import DetailView from "./views/DetailView";
 import ImportView from "./views/ImportView";
 import DevicesView from "./views/DevicesView";
-import { detectPhase, locate, PHASES, phaseLabel, register, removeNode, serialsUnder, unitName, type DeviceTree, type NodeRef } from "./devices";
+import { locate, phaseOfUnit, PHASES, phaseLabel, register, removeNode, serialsUnder, stationName, unitName, type DeviceTree, type NodeRef } from "./devices";
 import ResultsView from "./views/ResultsView";
 import ReportView from "./views/ReportView";
 import StandardsView from "./views/StandardsView";
@@ -24,8 +25,8 @@ import CompareView from "./views/CompareView";
 import { defaultInfo, type ReportInfo } from "./report/info";
 import { makeBackup, mergeWorkspace, readBackup, workspaceFor, workspaceWithout } from "./storage/backup";
 import { canPickFolder, fileSafe, saveBlob, saveToFolder } from "./storage/saveFile";
-import { emptyWorkspace, requestPersistence, SfraStore, type StoredFile, type WorkspaceState } from "./storage/db";
-import { applyRoles, computeResults, placeSingle, regroup, sessionLabel, setSessions, type FileRole, type LoadError } from "./workspace";
+import { emptyWorkspace, requestPersistence, SfraStore, storageReason, type StoredFile, type WorkspaceState } from "./storage/db";
+import { applyRoles, computeResults, newDeviceKey, placeSingle, regroup, sessionLabel, setSessions, type FileRole, type LoadError } from "./workspace";
 import Nameplate from "./components/Nameplate";
 import { BrandMark, ICONS, RailIcon } from "./components/Icons";
 import { LevelBadge } from "./components/common";
@@ -103,6 +104,14 @@ function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
+/** Outcome of loading files into a device; `made` when it was taken from what the files say */
+const loadNotice = (key: string, count: number, made: ReturnType<typeof newDeviceKey> | null) =>
+  made?.exists
+    ? `Số chế tạo ${key} đã có trong cây thiết bị: đã nạp ${count} file vào thiết bị này, không tạo thiết bị mới.`
+    : made?.unnamed
+      ? `File không ghi số chế tạo: đã tạo thiết bị mới ${key} với ${count} file. Sửa số chế tạo ở mục Thiết bị.`
+      : `Đã nạp ${count} file vào số chế tạo ${key}.`;
+
 export default function App() {
   const [std, setStd] = useState<Standards | null>(null);
   const [parsed, setParsed] = useState<Trace[]>([]);
@@ -136,6 +145,59 @@ export default function App() {
   const [rowKey, setRowKey] = useState<string | null>(null);
   const [storage, setStorage] = useState<StorageStatus>({ ok: false, message: "Đang mở bộ nhớ trình duyệt…", fileCount: 0 });
   const store = useRef<SfraStore | null>(null);
+  // what the browser storage refused: the edits (until a later save works) and the last deletion or backup
+  const [editsError, setEditsError] = useState("");
+  const [storeError, setStoreError] = useState("");
+  // files in use but not stored, by sha256: kept until they are stored or removed, and part of every backup.
+  // The ref is what running actions read; the state shows it.
+  const unsavedFiles = useRef(new Map<string, StoredFile>());
+  const [unsaved, setUnsaved] = useState({ count: 0, reason: "" });
+  const saveSeq = useRef(0);
+
+  /** Number of files stored, as the browser storage has it */
+  const refreshCount = useCallback(async () => {
+    const fileCount = await store.current?.countFiles().catch(() => undefined);
+    if (fileCount !== undefined) setStorage((s) => ({ ...s, fileCount }));
+  }, []);
+
+  /** Store files; those the browser refuses stay in unsavedFiles, which the user is told */
+  const putFiles = useCallback(
+    async (files: StoredFile[]) => {
+      if (!store.current || !files.length) return;
+      try {
+        await store.current.putFiles(files);
+        for (const f of files) unsavedFiles.current.delete(f.sha256);
+        setUnsaved((u) => ({ ...u, count: unsavedFiles.current.size }));
+      } catch (e) {
+        for (const f of files) unsavedFiles.current.set(f.sha256, f);
+        setUnsaved({ count: unsavedFiles.current.size, reason: storageReason(e) });
+      }
+      await refreshCount();
+    },
+    [refreshCount],
+  );
+
+  /** Every measurement file in use: the stored ones and those the browser refused to store */
+  const allFiles = useCallback(async (): Promise<StoredFile[]> => {
+    const files = (await store.current?.listFiles()) ?? [];
+    const known = new Set(files.map((f) => f.sha256));
+    return [...files, ...[...unsavedFiles.current.values()].filter((f) => !known.has(f.sha256))];
+  }, []);
+
+  /** Delete stored files; false when the browser refused: nothing was deleted, so the screen must keep them */
+  const deleteFiles = useCallback(async (shas: Iterable<string>): Promise<boolean> => {
+    try {
+      await store.current?.deleteFiles(shas);
+      for (const sha of shas) unsavedFiles.current.delete(sha);
+      setUnsaved((u) => ({ ...u, count: unsavedFiles.current.size }));
+      setStoreError("");
+      await refreshCount();
+      return true;
+    } catch (e) {
+      setStoreError(`Không xóa được file đo khỏi trình duyệt: ${storageReason(e)}. Dữ liệu được giữ nguyên.`);
+      return false;
+    }
+  }, [refreshCount]);
   const mode = ws.mode;
 
   const parseStored = useCallback(async (files: StoredFile[], s: Standards, profiles: CsvProfile[]) => {
@@ -146,7 +208,7 @@ export default function App() {
       try {
         out.push(...(await parseFile(f.bytes, f.name, s, profiles)));
       } catch (e) {
-        if (e instanceof NeedsMappingError) maps.push({ filename: f.name, bytes: f.bytes, sniff: e.sniff });
+        if (e instanceof NeedsMappingError) maps.push({ filename: f.name, sha256: f.sha256, bytes: f.bytes, sniff: e.sniff });
         else errs.push({ file: f.name, message: (e as Error).message });
       }
     }
@@ -200,7 +262,13 @@ export default function App() {
 
   // persist workspace edits
   useEffect(() => {
-    if (ready && store.current) void store.current.saveWorkspace(ws).catch(() => undefined);
+    if (!ready || !store.current) return;
+    const seq = ++saveSeq.current;
+    // only the latest save tells whether the edits on screen are stored
+    store.current.saveWorkspace(ws).then(
+      () => seq === saveSeq.current && setEditsError(""),
+      (e) => seq === saveSeq.current && setEditsError(`Chưa lưu được các chỉnh sửa vào trình duyệt: ${storageReason(e)}. Các chỉnh sửa sẽ mất nếu tải lại hoặc đóng trang.`),
+    );
   }, [ws, ready]);
 
   const traces = useMemo(() => {
@@ -212,7 +280,7 @@ export default function App() {
       .map((t) => {
         const key = ws.txEdits[t.sha256];
         // an edited serial number replaces the one read from the file everywhere (grouping, nameplate, report)
-        return key ? { ...t, transformerKey: key, serialNumber: key, transformerKeyOriginal: t.transformerKey } : t;
+        return key ? { ...t, transformerKey: key, serialNumber: key.startsWith(NO_SERIAL) ? "" : key, transformerKeyOriginal: t.transformerKey } : t;
       });
   }, [parsed, ws.hidden, ws.dateEdits, ws.txEdits, ws.measurementEdits]);
 
@@ -250,32 +318,28 @@ export default function App() {
 
   const addStoredFiles = useCallback(
     async (files: StoredFile[]) => {
-      // errors, carrying the traces read so a caller can act on them
-      if (!std) return Object.assign([] as LoadError[], { traces: [] as Trace[] });
+      // errors, carrying the traces read and the files waiting for a column mapping so a caller can act on them
+      if (!std) return Object.assign([] as LoadError[], { traces: [] as Trace[], waiting: [] as string[] });
       const known = new Set(parsed.map((t) => t.sha256));
       const fresh = files.filter((f) => !known.has(f.sha256));
       const { out, errs, maps } = await parseStored(fresh, std, ws.profiles);
-      setPending((prev) => [...prev.filter((x) => !maps.some((m) => m.filename === x.filename)), ...maps]);
+      setPending((prev) => [...prev.filter((x) => !maps.some((m) => m.sha256 === x.sha256)), ...maps]);
       const okSha = new Set(out.map((t) => t.sha256));
-      const toStore = fresh.filter((f) => okSha.has(f.sha256));
-      if (store.current && toStore.length) {
-        try {
-          await store.current.putFiles(toStore);
-        } catch (e) {
-          errs.push({ file: "(bộ nhớ trình duyệt)", message: `Không lưu được: ${(e as Error).message}` });
-        }
-      }
+      // a file loaded again because it could not be stored is already read, but still has to be stored
+      await putFiles(files.filter((f) => okSha.has(f.sha256) || unsavedFiles.current.has(f.sha256)));
       setParsed((prev) => [...prev, ...out]);
-      setStorage((s) => ({ ...s, fileCount: s.fileCount + toStore.length }));
-      return Object.assign(errs, { traces: out });
+      return Object.assign(errs, { traces: out, waiting: maps.map((m) => m.sha256) });
     },
-    [std, parsed, parseStored, ws.profiles],
+    [std, parsed, parseStored, putFiles, ws.profiles],
   );
+
+  /** Serial number already in the register or carried by files loaded */
+  const taken = useCallback((key: string) => ws.devices.units.some((u) => u.serial === key) || traces.some((t) => t.transformerKey === key), [ws.devices, traces]);
 
   // the user mapped the columns of a CSV: save the profile, read every pending file with the same header
   const onMap = useCallback(
-    async (profile: CsvProfile, item: PendingMapping) => {
-      if (!std) return;
+    async (profile: CsvProfile, item: PendingMapping): Promise<string | null> => {
+      if (!std) return null;
       const same = pending.filter(
         (x) => x === item || (signatureOf(x.sniff.headers) === profile.signature && x.sniff.delimiter === profile.delimiter),
       );
@@ -290,19 +354,34 @@ export default function App() {
           errs.push({ file: x.filename, message: (e as Error).message });
         }
       }
-      if (store.current && stored.length) await store.current.putFiles(stored).catch(() => undefined);
-      setWs((w) => ({ ...w, profiles: [...w.profiles, profile] }));
+      await putFiles(stored);
+      // files loaded into a chosen device already have it in txEdits (onFiles); those of a new device get
+      // it now, together with the files of that device whose columns are still to be mapped
+      const own = new Set(pending.filter((x) => x.newDevice).map((x) => x.sha256));
+      const mine = out.filter((t) => own.has(t.sha256));
+      const made = mine.length ? newDeviceKey(mine, taken) : null;
+      setWs((w) => {
+        const tx = { ...w.txEdits };
+        if (made) for (const s of own) tx[s] = made.key;
+        // same as in the file: no edit
+        for (const t of out) if (tx[t.sha256] === t.transformerKey) delete tx[t.sha256];
+        return { ...w, txEdits: tx, profiles: [...w.profiles, profile] };
+      });
       setParsed((prev) => [...prev, ...out.filter((t) => !prev.some((q) => q.id === t.id))]);
-      setPending((prev) => prev.filter((x) => !same.includes(x)));
-      setStorage((s) => ({ ...s, fileCount: s.fileCount + stored.length }));
+      setPending((prev) => prev.filter((x) => !same.includes(x)).map((x) => (made ? { ...x, newDevice: false } : x)));
+      if (made) {
+        setActiveGroup(made.key);
+        setNotice(loadNotice(made.key, mine.length, made));
+      }
       setErrors(errs);
+      return made?.key ?? null;
     },
-    [std, pending],
+    [std, pending, taken, putFiles],
   );
 
   /** Read files; with `groupKey` they all go to that transformer group (a new one or an existing one). */
   const onFiles = useCallback(
-    async (files: File[], groupKey?: string, role?: FileRole, merge = false) => {
+    async (files: File[], groupKey?: string, role?: FileRole, merge = false): Promise<string | null> => {
       setBusy(true);
       const stored: StoredFile[] = [];
       for (const f of files) {
@@ -319,17 +398,19 @@ export default function App() {
       setErrors(result);
       // the serial number read from each file (files loaded before keep the one they were read with)
       const read = new Map<string, string>();
-      for (const t of [...result.traces, ...parsed]) if (!read.has(t.sha256)) read.set(t.sha256, t.transformerKey);
+      const first = new Map<string, Trace>();
+      for (const t of [...result.traces, ...parsed]) if (!first.has(t.sha256)) first.set(t.sha256, t);
+      for (const [s, t] of first) read.set(s, t.transformerKey);
       const shas = stored.map((f) => f.sha256).filter((s) => read.has(s));
       // one load, one transformer: the given one, or the serial number most of these files carry
-      let key = groupKey?.trim();
-      if (!key && merge && shas.length) {
-        const counts = new Map<string, number>();
-        for (const s of shas) counts.set(read.get(s)!, (counts.get(read.get(s)!) ?? 0) + 1);
-        key = [...counts].sort((a, b) => b[1] - a[1])[0][0];
-      }
+      const made = !groupKey?.trim() && merge && shas.length ? newDeviceKey(shas.map((s) => first.get(s)!), taken) : null;
+      const key = groupKey?.trim() || made?.key || null;
       if (key) {
         const target = key;
+        // files whose columns are still to be mapped go to the same transformer once they are read; so do
+        // those loaded just before for the new device, when its serial number was not known yet
+        const waiting = [...result.waiting, ...(made ? pending.filter((x) => x.newDevice).map((x) => x.sha256) : [])];
+        if (made) setPending((prev) => prev.map((x) => (x.newDevice ? { ...x, newDevice: false } : x)));
         const moved = shas.filter((s) => read.get(s) !== target);
         setWs((w) => {
           const tx = { ...w.txEdits };
@@ -337,19 +418,30 @@ export default function App() {
             if (read.get(s) === target) delete tx[s];
             else tx[s] = target;
           }
+          for (const s of waiting) tx[s] = target;
           return { ...w, txEdits: tx };
         });
         setActiveGroup(target);
-        const others = [...new Set(moved.map((s) => read.get(s)!))];
+        // files without a serial number are what makes an unnamed device: only the others are pointed out
+        const foreign = made?.unnamed ? moved.filter((s) => first.get(s)!.serialNumber.trim()) : moved;
+        const others = [...new Set(foreign.map((s) => read.get(s)!))];
         setNotice(
-          moved.length
-            ? `Đã nạp ${shas.length} file vào số chế tạo ${target}. ${moved.length} file ghi số chế tạo khác (${others.join(", ")}), đã gán vào thiết bị này.`
-            : `Đã nạp ${shas.length} file vào số chế tạo ${target}.`,
+          [
+            shas.length > 0 && loadNotice(target, shas.length, made),
+            foreign.length > 0 && `${foreign.length} file ghi số chế tạo khác (${others.join(", ")}), đã gán vào thiết bị này.`,
+            waiting.length > 0 && `${waiting.length} file cần ánh xạ cột sẽ vào số chế tạo ${target} sau khi ánh xạ.`,
+          ]
+            .filter(Boolean)
+            .join(" "),
         );
+      } else if (merge && result.waiting.length) {
+        const waiting = new Set(result.waiting);
+        setPending((prev) => prev.map((x) => (waiting.has(x.sha256) ? { ...x, newDevice: true } : x)));
       }
       setBusy(false);
+      return key;
     },
-    [addStoredFiles, parsed],
+    [addStoredFiles, parsed, pending, taken],
   );
 
   const onRemove = useCallback(
@@ -357,24 +449,31 @@ export default function App() {
       const sha = id.split("#")[0];
       const sameFile = parsed.filter((t) => t.sha256 === sha && !ws.hidden.includes(t.id));
       if (sameFile.length <= 1) {
-        await store.current?.deleteFile(sha).catch(() => undefined);
+        if (!(await deleteFiles([sha]))) return;
         setParsed((p) => p.filter((t) => t.sha256 !== sha));
         setWs((w) => ({ ...w, hidden: w.hidden.filter((h) => !h.startsWith(`${sha}#`)) }));
-        setStorage((s) => ({ ...s, fileCount: Math.max(0, s.fileCount - 1) }));
       } else {
         setWs((w) => ({ ...w, hidden: [...w.hidden, id] }));
       }
     },
-    [parsed, ws.hidden],
+    [parsed, ws.hidden, deleteFiles],
   );
 
   const onClear = useCallback(async () => {
-    if (!window.confirm("Xóa toàn bộ file đo và chỉnh sửa đã lưu trong trình duyệt này?")) return;
-    await store.current?.clear().catch(() => undefined);
+    if (!window.confirm("Xóa toàn bộ file đo và chỉnh sửa đã lưu trong trình duyệt này? Cây thiết bị (trạm, thiết bị, pha, số chế tạo) được giữ lại.")) return;
+    try {
+      await store.current?.clear();
+      unsavedFiles.current.clear();
+      setUnsaved({ count: 0, reason: "" });
+      setStoreError("");
+    } catch (e) {
+      setStoreError(`Không xóa được dữ liệu trong trình duyệt: ${storageReason(e)}. Dữ liệu được giữ nguyên.`);
+      return;
+    }
     setParsed([]);
     setPending([]);
     setGroups([]);
-    setWs(emptyWorkspace());
+    setWs((w) => ({ ...emptyWorkspace(), devices: w.devices }));
     setErrors([]);
     setRowKey(null);
     setStorage((s) => ({ ...s, fileCount: 0 }));
@@ -382,11 +481,17 @@ export default function App() {
 
   const onBackup = useCallback(async () => {
     if (!store.current || !std) return;
-    const files = await store.current.listFiles();
-    const blob = await makeBackup(files, ws, std.versionTag);
+    let blob: Blob;
+    try {
+      blob = await makeBackup(await allFiles(), ws, std.versionTag);
+      setStoreError("");
+    } catch (e) {
+      setStoreError(`Không tạo được file sao lưu: ${storageReason(e)}.`);
+      return;
+    }
     const d = new Date();
     download(blob, `SFRA_saoluu_${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}.zip`);
-  }, [ws, std]);
+  }, [allFiles, ws, std]);
 
   const onRestore = useCallback(
     async (packages: File[]) => {
@@ -423,10 +528,10 @@ export default function App() {
     async (keys: string[]) => {
       if (!store.current || !std) throw new Error("Bộ nhớ trình duyệt chưa sẵn sàng");
       const shas = new Set(keys.flatMap((k) => [...filesOfGroup(k)]));
-      const files = (await store.current.listFiles()).filter((f) => shas.has(f.sha256));
+      const files = (await allFiles()).filter((f) => shas.has(f.sha256));
       return makeBackup(files, workspaceFor(ws, keys, shas), std.versionTag, keys);
     },
-    [filesOfGroup, ws, std],
+    [allFiles, filesOfGroup, ws, std],
   );
 
   const today = () => {
@@ -471,14 +576,14 @@ export default function App() {
     async (key: string) => {
       const shas = filesOfGroup(key);
       if (!window.confirm(`Xóa nhóm ${key} cùng ${shas.size} file đo và các chỉnh sửa của nhóm khỏi trình duyệt này? Nên lưu nhóm trước khi xóa.`)) return;
-      for (const sha of shas) await store.current?.deleteFile(sha).catch(() => undefined);
+      if (!(await deleteFiles(shas))) return;
       setParsed((prev) => prev.filter((t) => !shas.has(t.sha256)));
       setWs((w) => workspaceWithout(w, [key], shas));
-      setStorage((s) => ({ ...s, fileCount: Math.max(0, s.fileCount - shas.size) }));
-      if (activeGroup === key) setActiveGroup(null);
+      // still in the register: it stays chosen, so files loaded next do not go to another device
+      if (activeGroup === key && !ws.devices.units.some((u) => u.serial === key)) setActiveGroup(null);
       setNotice(`Đã xóa nhóm ${key}.`);
     },
-    [filesOfGroup, activeGroup],
+    [filesOfGroup, activeGroup, ws.devices, deleteFiles],
   );
 
   /** Measurement times entered by the user, per trace; null restores the time read from the file. */
@@ -537,7 +642,7 @@ export default function App() {
     const found = live.map((g) => {
       const info = defaultInfo(g, traces, std);
       const files = traces.filter((t) => t.transformerKey === g.key);
-      return { serial: g.key, station: info.substation, equipment: info.name !== g.key ? info.name : "", phase: detectPhase(g.key, info.name, ...files.slice(0, 3).map((t) => t.sourceName)) };
+      return { serial: g.key, station: info.substation, equipment: info.name !== g.key ? info.name : "", phase: phaseOfUnit(g.key, info.name, files.map((t) => t.sourceName)) };
     });
     setWs((w) => {
       const next = register(w.devices, found);
@@ -575,7 +680,7 @@ export default function App() {
   const baseInfo = (g: TransformerGroup): ReportInfo => {
     const at = locate(ws.devices, g.key);
     const base = defaultInfo(g, traces, std);
-    return at ? { ...base, name: unitName(at.equipment, at.unit), substation: at.station.name } : base;
+    return at ? { ...base, name: unitName(at.equipment, at.unit), substation: stationName(at.station) || base.substation } : base;
   };
   const info = group
     ? (({ baselineDate: _b, testDate: _t, ...edits }) => ({ ...baseInfo(group), ...edits }))(ws.infoEdits[group.key] ?? {})
@@ -586,9 +691,7 @@ export default function App() {
   // name and location of every transformer: from the device register, else what the files say
   const identity: Record<string, Identity> = Object.fromEntries(
     live.map((g) => {
-      const at = locate(ws.devices, g.key);
-      if (at) return [g.key, { name: unitName(at.equipment, at.unit), place: at.station.name }];
-      const base = defaultInfo(g, traces, std);
+      const base = baseInfo(g);
       return [g.key, { name: base.name, place: base.substation }];
     }),
   );
@@ -603,6 +706,8 @@ export default function App() {
         if (to !== original.get(sha)) tx[sha] = to;
         else delete tx[sha];
       }
+      // files of this number whose columns are still to be mapped
+      for (const [sha, key] of Object.entries(tx)) if (key === from) tx[sha] = to;
       const move = <T,>(rec: Record<string, T>) => {
         if (!(from in rec)) return rec;
         const { [from]: v, ...rest } = rec;
@@ -610,6 +715,8 @@ export default function App() {
       };
       return { ...w, txEdits: tx, infoEdits: move(w.infoEdits), sessions: move(w.sessions), devices: tree };
     });
+    // the groups hold the sessions and files chosen: they are found again under the new number
+    setGroups((gs) => gs.map((g) => (g.key === from ? { ...g, key: to, serialNumber: to } : g)));
     if (activeGroup === from) setActiveGroup(to);
   };
 
@@ -621,10 +728,9 @@ export default function App() {
       ? `Xóa ${label} cùng ${shas.size} file đo của ${serials.length} số chế tạo khỏi trình duyệt này? Không hoàn tác được nếu chưa sao lưu.`
       : `Xóa ${label}?`;
     if (!window.confirm(msg)) return;
-    for (const sha of shas) await store.current?.deleteFile(sha).catch(() => undefined);
+    if (!(await deleteFiles(shas))) return;
     setParsed((prev) => prev.filter((t) => !shas.has(t.sha256)));
     setWs((w) => ({ ...workspaceWithout(w, serials, shas), devices: removeNode(w.devices, ref) }));
-    setStorage((s) => ({ ...s, fileCount: Math.max(0, s.fileCount - shas.size) }));
     if (activeGroup && serials.includes(activeGroup)) setActiveGroup(null);
     setNotice(`Đã xóa ${label}${shas.size ? ` và ${shas.size} file đo` : ""}.`);
   };
@@ -749,6 +855,31 @@ export default function App() {
           </div>
         </header>
         <main className="main">
+          {(editsError || storeError || unsaved.count > 0) && (
+            <section className="panel error storage-error" role="alert">
+              {editsError && <p>{editsError}</p>}
+              {unsaved.count > 0 && (
+                <p>
+                  Không lưu được {unsaved.count} file đo vào trình duyệt: {unsaved.reason}. Các file này vẫn dùng được bây giờ nhưng sẽ mất khi tải lại trang;
+                  Sao lưu (.zip) ở mục Thiết bị để giữ lại.
+                </p>
+              )}
+              {storeError && <p>{storeError}</p>}
+              <div className="row gap wrap">
+                {(editsError || unsaved.count > 0) && (
+                  <button
+                    onClick={() => {
+                      if (editsError) setWs((w) => ({ ...w }));
+                      void putFiles([...unsavedFiles.current.values()]);
+                    }}
+                  >
+                    Thử lưu lại
+                  </button>
+                )}
+                {storeError && <button onClick={() => setStoreError("")}>Đóng</button>}
+              </div>
+            </section>
+          )}
           {/* a new screen starts without the error of the previous one */}
           <ErrorBoundary key={view} onHome={() => setView("overview")}>
           {showPlate && group && info && (

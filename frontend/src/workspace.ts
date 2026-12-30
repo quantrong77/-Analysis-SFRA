@@ -1,6 +1,7 @@
 /** Workspace state: loaded traces, pairing choices per transformer, computed results. */
 import { analyzePair, type PairResult } from "./core/analysis";
 import { buildRows, dayKey, groupTraces, UNKNOWN_DAY, type PairRow, type TransformerGroup } from "./core/pairing";
+import { NO_SERIAL } from "./core/parsers/common";
 import type { GridMode } from "./core/resample";
 import type { Standards } from "./core/standards";
 import type { Trace } from "./core/types";
@@ -105,6 +106,38 @@ export function placeSingle(g: TransformerGroup, traces: Trace[], roles: Record<
   const rows = buildRows(list, g.baselineSession, g.testSession, side);
   const same = rows.every((r, i) => r.baselineId === g.rows[i]?.baselineId && r.testId === g.rows[i]?.testId);
   return same && rows.length === g.rows.length ? g : { ...g, rows };
+}
+
+/**
+ * Files of one side of the comparison for a transformer: the session's files, and files of that
+ * frame still without a date. With one session only (both visits may carry the same day), each file
+ * is on the side of the frame it was loaded in; files loaded otherwise are on the side of the session.
+ */
+export function sideFiles(g: TransformerGroup, traces: Trace[], roles: Record<string, FileRole>, role: FileRole) {
+  const list = traces.filter((t) => t.transformerKey === g.key);
+  const side = singleSide(g);
+  const session = role === "baseline" ? g.baselineSession : g.testSession;
+  const files =
+    session === UNKNOWN_DAY ? [] : list.filter((t) => dayKey(t.testDate) === session && (!side || (roles[t.sha256] ?? side) === role));
+  const undated = list.filter((t) => !t.testDate && roles[t.sha256] === role);
+  return { session, files, undated };
+}
+
+/**
+ * Serial number for files loaded "as a new device": the one most of them carry. `exists`: a device
+ * with that number is already there, the files belong to it. Files without a serial number say
+ * nothing about which transformer they are from, so they never join another one: `unnamed`, under
+ * a key of their own until the user enters the number.
+ */
+export function newDeviceKey(files: Pick<Trace, "transformerKey" | "serialNumber">[], taken: (key: string) => boolean): { key: string; exists: boolean; unnamed: boolean } {
+  const counts = new Map<string, number>();
+  for (const f of files) counts.set(f.transformerKey, (counts.get(f.transformerKey) ?? 0) + 1);
+  const key = [...counts].sort((a, b) => b[1] - a[1])[0][0];
+  const unnamed = !files.some((f) => f.transformerKey === key && f.serialNumber.trim());
+  if (!unnamed || !taken(key)) return { key, exists: taken(key), unnamed };
+  let own = NO_SERIAL;
+  for (let n = 2; taken(own); n++) own = `${NO_SERIAL} ${n}`;
+  return { key: own, exists: false, unnamed };
 }
 
 /** Which side the files of a one-session transformer stand on (see placeSingle) */
