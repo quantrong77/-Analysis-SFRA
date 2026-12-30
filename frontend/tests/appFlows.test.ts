@@ -353,6 +353,7 @@ describe("#11 xóa toàn bộ dữ liệu đã nạp", () => {
     expect(confirms[0]).toContain("Cây thiết bị");
     expect(textOf(".rail-foot")).toContain("0 file đo");
     await reload();
+    await goDevices();
     expect($$(".device-tree .node").map((x) => x.textContent)).toEqual([
       "Trạm X", "AT1", "Pha ASCT 1Chưa có dữ liệu", "Trạm Y", "T2", "3 phaSCT 2Chưa có dữ liệu",
     ]);

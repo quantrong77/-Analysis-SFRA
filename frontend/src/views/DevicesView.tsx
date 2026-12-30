@@ -3,7 +3,7 @@
  * or filled from the measurement files. Each serial number leads to its import and its results.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { StorageStatus } from "../App";
+import type { StorageStatus } from "../storage/useFileStore";
 import { LevelBadge } from "../components/common";
 import type { Classification } from "../core/dlt911";
 import type { TransformerGroup } from "../core/pairing";
