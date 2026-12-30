@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { checkTrace } from "../core/quality";
 import { displayLabel, measurementIdOf, UNKNOWN_DAY, type MeasurementId, type TransformerGroup } from "../core/pairing";
-import type { Identity } from "../App";
+import type { Identity } from "../state/useWorkspace";
 import { locate, PHASES, phaseLabel, type DeviceTree } from "../devices";
 import type { Standards } from "../core/standards";
 import type { Trace } from "../core/types";
