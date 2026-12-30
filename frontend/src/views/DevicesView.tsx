@@ -100,6 +100,12 @@ export default function DevicesView(p: Props) {
     return true;
   };
 
+  /** A serial number shown here is the one in work across the app */
+  const selectUnit = (serial: string) => {
+    setSel({ kind: "unit", serial });
+    p.onSelect(serial);
+  };
+
   const isSel = (r: NodeRef) =>
     !!cur && cur.kind === r.kind && (r.kind === "unit" ? (cur as { serial: string }).serial === r.serial : (cur as { id: string }).id === (r as { id: string }).id);
 
@@ -131,8 +137,7 @@ export default function DevicesView(p: Props) {
           tree={t}
           onDone={(tree, serial) => {
             p.onTree(tree);
-            p.onSelect(serial);
-            setSel({ kind: "unit", serial });
+            selectUnit(serial);
             setAdding(false);
           }}
         />
@@ -176,10 +181,7 @@ export default function DevicesView(p: Props) {
                                     <button
                                       type="button"
                                       className={isSel({ kind: "unit", serial: u.serial }) ? "node unit on" : "node unit"}
-                                      onClick={() => {
-                                        setSel({ kind: "unit", serial: u.serial });
-                                        p.onSelect(u.serial);
-                                      }}
+                                      onClick={() => selectUnit(u.serial)}
                                     >
                                       <span className="unit-phase">{phaseLabel(u.phase)}</span>
                                       <span className="unit-serial">SCT {u.serial}</span>
@@ -265,7 +267,7 @@ export default function DevicesView(p: Props) {
                       <ul className="node-list">
                         {units.map((u) => (
                           <li key={u.serial}>
-                            <button type="button" className="link" onClick={() => setSel({ kind: "unit", serial: u.serial })}>
+                            <button type="button" className="link" onClick={() => selectUnit(u.serial)}>
                               {phaseLabel(u.phase)}, SCT {u.serial}
                             </button>
                           </li>
@@ -275,7 +277,7 @@ export default function DevicesView(p: Props) {
                     <UnitForm
                       action="Thêm số chế tạo"
                       onSubmit={(phase, serial) => {
-                        if (apply(addUnit(t, eq.id, phase, serial), `Số chế tạo ${serial} đã có trong danh sách.`)) setSel({ kind: "unit", serial: serial.trim() });
+                        if (apply(addUnit(t, eq.id, phase, serial), `Số chế tạo ${serial} đã có trong danh sách.`)) selectUnit(serial.trim());
                       }}
                     />
                     <div className="node-danger">
@@ -421,7 +423,7 @@ export default function DevicesView(p: Props) {
           cây thiết bị và các chỉnh sửa, khôi phục được trên máy khác.
         </p>
         <div className="row gap wrap">
-          <button onClick={p.onBackup} disabled={!p.storage.ok || !p.storage.fileCount || p.busy}>
+          <button onClick={p.onBackup} disabled={!p.storage.ok || (!p.storage.fileCount && !t.stations.length) || p.busy}>
             Sao lưu (.zip)
           </button>
           <button onClick={() => restoreInput.current?.click()} disabled={p.busy}>

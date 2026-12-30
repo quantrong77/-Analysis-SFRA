@@ -37,14 +37,46 @@ const newId = (prefix: string) =>
   `${prefix}-${typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID().slice(0, 8) : `${Date.now().toString(36)}${seq++}`}`;
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 
+const PHASE_RE = /(^|[^a-z])(?:pha|phase)[\s_-]*([abc])(?![a-z])/i;
+
 /** Phase written in a serial number, equipment name or file name ("_Pha B", "phase C"); otherwise the whole transformer */
 export function detectPhase(...texts: string[]): Phase {
   for (const t of texts) {
-    const m = /(?:^|[^a-z])(?:pha|phase)[\s_-]*([abc])(?![a-z])/i.exec(t);
-    if (m) return m[1].toUpperCase() as Phase;
+    const m = PHASE_RE.exec(t);
+    if (m) return m[2].toUpperCase() as Phase;
   }
   return "3 pha";
 }
+
+/**
+ * Phase of a transformer: from its serial number or name, else from its file names. A file name may
+ * give the winding tested instead of the unit, so the files count only when all name the same phase.
+ */
+export function phaseOfUnit(serial: string, name: string, fileNames: string[]): Phase {
+  const own = detectPhase(serial, name);
+  if (own !== "3 pha") return own;
+  const phases = new Set(fileNames.map((f) => detectPhase(f)));
+  return phases.size === 1 ? [...phases][0] : "3 pha";
+}
+
+/** Equipment name without the phase its unit already carries: "AT2 Pha B" -> "AT2" */
+function withoutPhase(name: string, phase: Phase): string {
+  const m = PHASE_RE.exec(name);
+  if (!m || phase !== m[2].toUpperCase()) return name;
+  let before = name.slice(0, m.index) + m[1];
+  let after = name.slice(m.index + m[0].length);
+  if (/\(\s*$/.test(before) && /^\s*\)/.test(after)) {
+    before = before.replace(/\(\s*$/, "");
+    after = after.replace(/^\s*\)/, "");
+  }
+  return [before.replace(/[\s_,-]+$/, ""), after.replace(/^[\s_,-]+/, "")].filter(Boolean).join(" ");
+}
+
+/** Station of the devices whose files name no location; it stands for "not known", not for a real name */
+const UNKNOWN_STATION = "Chưa rõ trạm";
+const isUnknown = (s: Station) => norm(s.name) === norm(UNKNOWN_STATION);
+/** Station name to print: empty while the station is not known */
+export const stationName = (s: Station) => (isUnknown(s) ? "" : s.name);
 
 /** Where a serial number sits in the tree */
 export function locate(tree: DeviceTree, serial: string): { station: Station; equipment: Equipment; unit: Unit } | null {
@@ -67,21 +99,28 @@ export interface Found {
  * equipment their files name (reused when one of that name exists), so importing fills the register.
  */
 export function register(tree: DeviceTree, found: Found[]): DeviceTree {
-  const missing = found.filter((f) => f.serial && !tree.units.some((u) => u.serial === f.serial));
-  if (!missing.length) return tree;
-  const stations = [...tree.stations];
-  const equipment = [...tree.equipment];
-  const units = [...tree.units];
-  for (const f of missing) {
-    const sName = f.station.trim() || "Chưa rõ trạm";
-    let st = stations.find((s) => norm(s.name) === norm(sName));
-    if (!st) stations.push((st = { id: newId("st"), name: sName }));
-    const eName = f.equipment.trim() || f.serial;
-    let eq = equipment.find((e) => e.stationId === st!.id && norm(e.name) === norm(eName));
-    if (!eq) equipment.push((eq = { id: newId("eq"), stationId: st.id, name: eName }));
-    units.push({ serial: f.serial, equipmentId: eq.id, phase: f.phase });
+  let out = tree;
+  for (const f of found) {
+    if (!f.serial || out.units.some((u) => u.serial === f.serial)) continue;
+    const [next, eq] = ensureEquipment(
+      out, f.station.trim() || UNKNOWN_STATION, withoutPhase(f.equipment.trim(), f.phase) || withoutPhase(f.serial, f.phase) || f.serial,
+    );
+    out = { ...next, units: [...next.units, { serial: f.serial, equipmentId: eq.id, phase: f.phase }] };
   }
-  return { stations, equipment, units };
+  return out;
+}
+
+/** The station of that name, added when there is none */
+function ensureStation(tree: DeviceTree, name: string): [DeviceTree, Station] {
+  const st = tree.stations.find((s) => norm(s.name) === norm(name));
+  return st ? [tree, st] : addStation(tree, name);
+}
+
+/** The equipment of that name in the station of that name, added when there is none */
+function ensureEquipment(tree: DeviceTree, station: string, name: string): [DeviceTree, Equipment] {
+  const [next, st] = ensureStation(tree, station);
+  const eq = next.equipment.find((e) => e.stationId === st.id && norm(e.name) === norm(name));
+  return eq ? [next, eq] : addEquipment(next, st.id, name);
 }
 
 export function addStation(tree: DeviceTree, name: string): [DeviceTree, Station] {
@@ -139,20 +178,32 @@ export function removeNode(tree: DeviceTree, ref: NodeRef): DeviceTree {
   };
 }
 
-/** Registers merged (a restored backup or group package): same names are one node, units by serial number */
+/**
+ * Registers merged (a restored backup or group package): same names are one node, units by serial
+ * number. A unit in both goes where the incoming register has it, unless that is only "station not
+ * known" while the current one knows the station.
+ */
 export function mergeTrees(cur: DeviceTree, inc: DeviceTree): DeviceTree {
   let out = cur;
   for (const u of inc.units) {
-    const eq = inc.equipment.find((e) => e.id === u.equipmentId);
-    const st = eq && inc.stations.find((s) => s.id === eq.stationId);
-    if (eq && st) out = register(out, [{ serial: u.serial, station: st.name, equipment: eq.name, phase: u.phase }]);
+    const at = locate(inc, u.serial);
+    if (!at) continue;
+    const mine = locate(out, u.serial);
+    if (mine && isUnknown(at.station) && !isUnknown(mine.station)) continue;
+    const [next, eq] = ensureEquipment(out, at.station.name, at.equipment.name);
+    const unit: Unit = { serial: u.serial, equipmentId: eq.id, phase: u.phase };
+    out = { ...next, units: mine ? next.units.map((x) => (x.serial === u.serial ? unit : x)) : [...next.units, unit] };
+    // the place it was given automatically, for want of a station, goes when nothing is left there
+    if (mine && isUnknown(mine.station) && !out.units.some((x) => x.equipmentId === mine.equipment.id)) {
+      out = removeNode(out, { kind: "equipment", id: mine.equipment.id });
+      if (!out.equipment.some((e) => e.stationId === mine.station.id)) out = removeNode(out, { kind: "station", id: mine.station.id });
+    }
   }
   // empty stations and equipment of the incoming register
-  for (const s of inc.stations) if (!out.stations.some((x) => norm(x.name) === norm(s.name))) out = addStation(out, s.name)[0];
-  for (const e of inc.equipment) {
-    const st = inc.stations.find((s) => s.id === e.stationId);
-    const mine = st && out.stations.find((x) => norm(x.name) === norm(st.name));
-    if (mine && !out.equipment.some((x) => x.stationId === mine.id && norm(x.name) === norm(e.name))) out = addEquipment(out, mine.id, e.name)[0];
+  for (const s of inc.stations) {
+    const equipment = inc.equipment.filter((e) => e.stationId === s.id);
+    if (!equipment.length) out = ensureStation(out, s.name)[0];
+    for (const e of equipment) if (!inc.units.some((u) => u.equipmentId === e.id)) out = ensureEquipment(out, s.name, e.name)[0];
   }
   return out;
 }
@@ -165,5 +216,6 @@ export function treeFor(tree: DeviceTree, serials: string[]): DeviceTree {
   return { stations, equipment, units };
 }
 
-/** Display name of a unit: the equipment, with the phase for a single-phase unit */
-export const unitName = (equipment: Equipment, unit: Unit) => (unit.phase === "3 pha" ? equipment.name : `${equipment.name} ${phaseLabel(unit.phase)}`);
+/** Display name of a unit: the equipment, with the phase for a single-phase unit (once, when the equipment is named after it) */
+export const unitName = (equipment: Equipment, unit: Unit) =>
+  unit.phase === "3 pha" || detectPhase(equipment.name) === unit.phase ? equipment.name : `${equipment.name} ${phaseLabel(unit.phase)}`;
