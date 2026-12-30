@@ -32,11 +32,18 @@ export async function reset() {
   downloads.length = 0;
   confirms.length = 0;
   localStorage.clear();
+  sessionStorage.clear();
+  window.history.replaceState(null, "", "/");
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   globalThis.indexedDB = new IDBFactory();
   // missing in jsdom
   Blob.prototype.arrayBuffer = function (this: Blob) {
     return readBlob(this);
+  };
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
   };
   window.scrollTo = () => undefined;
   window.confirm = (m?: string) => {
@@ -127,11 +134,15 @@ export async function open() {
   await settle();
 }
 
-/** Close the page and open it again on the same browser storage */
+/** Reload the tab: same browser storage, same address */
 export async function reload() {
   const db = globalThis.indexedDB;
+  const tab = Object.entries(sessionStorage);
+  const { href } = window.location;
   await reset();
   globalThis.indexedDB = db;
+  for (const [k, v] of tab) sessionStorage.setItem(k, v as string);
+  window.history.replaceState(null, "", href);
   await open();
 }
 

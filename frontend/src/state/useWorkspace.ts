@@ -31,6 +31,21 @@ export interface Identity {
   place: string;
 }
 
+const CURRENT_KEY = "sfra.current";
+interface Current {
+  device: string | null;
+  row: string | null;
+}
+
+/** Device and measurement in work in this tab before it was reloaded */
+function readCurrent(): Current {
+  try {
+    return { device: null, row: null, ...(JSON.parse(sessionStorage.getItem(CURRENT_KEY) ?? "{}") as Partial<Current>) };
+  } catch {
+    return { device: null, row: null };
+  }
+}
+
 export function useWorkspace() {
   const files = useFileStore();
   const { open: openStore, opened, unavailable, saveEdits } = files;
@@ -88,6 +103,11 @@ export function useWorkspace() {
         setPending(maps);
         setWs(w);
         setErrors(errs);
+        const cur = readCurrent();
+        if (cur.device && w.devices.units.some((u) => u.serial === cur.device)) {
+          setActiveGroup(cur.device);
+          setRowKey(cur.row);
+        }
         await opened(files.length);
       } catch (e) {
         setStd(s);
@@ -96,6 +116,16 @@ export function useWorkspace() {
       setReady(true);
     })();
   }, [parseStored, openStore, opened, unavailable]);
+
+  // a reload stays on the same device and measurement
+  useEffect(() => {
+    if (!ready) return;
+    try {
+      sessionStorage.setItem(CURRENT_KEY, JSON.stringify({ device: activeGroup, row: rowKey } satisfies Current));
+    } catch {
+      /* storage blocked: a reload starts from the first device */
+    }
+  }, [ready, activeGroup, rowKey]);
 
   // persist workspace edits
   useEffect(() => {
