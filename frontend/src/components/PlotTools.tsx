@@ -1,3 +1,4 @@
+import { TOOL_ICONS } from "./Icons";
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { fmtHz } from "../core/quality";
 import { partitionFills } from "../charts/figures";
@@ -294,21 +295,6 @@ function usePanelPrefs(): [{ settings: boolean; zones: boolean }, (p: { settings
   return [prefs, save];
 }
 
-const GearIcon = (
-  <svg viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
-    <circle cx="16" cy="7" r="2" />
-    <circle cx="10" cy="17" r="2" />
-  </svg>
-);
-const ZoneIcon = (
-  <svg viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M4 20V6M10 20V6M16 20V6M20 20V6" opacity=".45" />
-    <rect x="10" y="4" width="6" height="16" rx="1" />
-    <path d="M13 9v.01M13 12v4" />
-  </svg>
-);
-
 /**
  * Plots of the analysis screens, full width. A right click on them (or the two buttons above them)
  * opens a menu: the plot settings as a column on the left, and the note of the frequency zone
@@ -396,7 +382,7 @@ export function PlotPanel({ tools, hoverF, bar, children }: {
               data-tip="Cài đặt đồ thị"
               onClick={() => toggle("settings")}
             >
-              {GearIcon}
+              {TOOL_ICONS.settings}
             </button>
             {zonesAvailable && (
               <button
@@ -407,7 +393,7 @@ export function PlotPanel({ tools, hoverF, bar, children }: {
                 data-tip="Giải thích vùng tần số"
                 onClick={() => toggle("zones")}
               >
-                {ZoneIcon}
+                {TOOL_ICONS.zone}
               </button>
             )}
           </span>
@@ -427,7 +413,7 @@ export function PlotPanel({ tools, hoverF, bar, children }: {
         <div ref={menuRef} className="plot-menu" role="menu" aria-label="Giản đồ" style={{ left: menu.x, top: menu.y }}>
           <button type="button" role="menuitemcheckbox" aria-checked={prefs.settings} onClick={() => toggle("settings")}>
             <span className="check-mark" aria-hidden>
-              {prefs.settings ? "✓" : ""}
+              {prefs.settings && TOOL_ICONS.check}
             </span>
             <span>
               Cài đặt đồ thị
@@ -437,7 +423,7 @@ export function PlotPanel({ tools, hoverF, bar, children }: {
           {zonesAvailable && (
             <button type="button" role="menuitemcheckbox" aria-checked={prefs.zones} onClick={() => toggle("zones")}>
               <span className="check-mark" aria-hidden>
-                {prefs.zones ? "✓" : ""}
+                {prefs.zones && TOOL_ICONS.check}
               </span>
               <span>
                 Giải thích vùng tần số

@@ -2,6 +2,7 @@
  * Transfer-function lab: one sine frequency at a time through the winding model, V_in and V_out drawn
  * as moving waves and as phasors, with the amplitude and phase plots marking where that frequency sits.
  */
+import { TOOL_ICONS } from "../../components/Icons";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { fmtHz, fmtHzShort } from "../../core/quality";
 import { TRAINING } from "../../core/training/content";
@@ -220,10 +221,10 @@ export default function TransferLab() {
               {playing ? "Tạm dừng" : u >= 1 ? "Quét lại" : "Quét"}
             </button>
             <button onClick={() => jump(-1)} disabled={!turns.some((t) => t.f < r.f / 1.01)} title="Đỉnh hoặc hố gần nhất phía tần số thấp">
-              ◀ Cộng hưởng
+              {TOOL_ICONS.prev} Cộng hưởng
             </button>
             <button onClick={() => jump(1)} disabled={!turns.some((t) => t.f > r.f * 1.01)} title="Đỉnh hoặc hố gần nhất phía tần số cao">
-              Cộng hưởng ▶
+              Cộng hưởng {TOOL_ICONS.next}
             </button>
           </div>
         </div>

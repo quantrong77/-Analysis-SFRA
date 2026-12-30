@@ -1,146 +1,176 @@
-/** Small line icons for the navigation rail (24×24 grid, stroke = currentColor). */
-const P = { fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+/**
+ * Line icons on a 24×24 grid, stroke 2 with round ends: the drawing of Site Test Report (lucide, ISC licence).
+ * Common actions use the lucide shapes; the screens of the measurement use electrical symbols and the curves
+ * the test engineer sees: transformer, response curve, resonance, shifted winding.
+ */
+import type { ReactNode } from "react";
+
+const Ic = ({ children }: { children: ReactNode }) => (
+  <svg className="ic" viewBox="0 0 24 24" aria-hidden focusable="false" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    {children}
+  </svg>
+);
 
 export const ICONS: Record<string, JSX.Element> = {
-  // transformer: two windings on a core
+  // power transformer: three bushings on the tank, cooling fins, wheels
   overview: (
-    <svg viewBox="0 0 24 24" aria-hidden {...P}>
-      <rect x="4" y="5" width="16" height="14" rx="1" />
-      <path d="M9 8v8M15 8v8M7 10h4M7 14h4M13 10h4M13 14h4" />
-    </svg>
+    <Ic>
+      <path d="M7 9V3M12 9V3M17 9V3" />
+      <rect x="3" y="9" width="18" height="10" rx="1" />
+      <path d="M8 13v2.5M12 13v2.5M16 13v2.5M7 22h.01M17 22h.01" />
+    </Ic>
   ),
+  // measurement file taken in
   import: (
-    <svg viewBox="0 0 24 24" aria-hidden {...P}>
-      <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14" />
-    </svg>
+    <Ic>
+      <path d="M4 11V4a2 2 0 0 1 2-2h8.5L20 7.5V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-1" />
+      <path d="M14 2v6h6M2 15h10M9 18l3-3-3-3" />
+    </Ic>
   ),
+  // one verdict per measurement
   results: (
-    <svg viewBox="0 0 24 24" aria-hidden {...P}>
-      <path d="M4 6h16M4 10h16M4 14h16M4 18h16M9 6v12" />
-    </svg>
+    <Ic>
+      <path d="M3 5.5 4.5 7 7.5 4M3 12l1.5 1.5 3-3M3 18.5 4.5 20l3-3M12 5.5h9M12 12h9M12 18.5h9" />
+    </Ic>
   ),
-  // frequency response curve on log axes
+  // response of an open-circuit measurement: falls to the core resonance, rises, falls
   detail: (
-    <svg viewBox="0 0 24 24" aria-hidden {...P}>
-      <path d="M4 4v16h16" />
-      <path d="M6 15c2-1 3-7 5-7s2 9 4 9 2-6 4-8" />
-    </svg>
+    <Ic>
+      <path d="M3 3v18h18" />
+      <path d="M7 5c1.5 1 2.5 11 4 11s2-9 4-9 2.5 5 5 7" />
+    </Ic>
   ),
+  // Rxy of successive tests, going down to the threshold
   trend: (
-    <svg viewBox="0 0 24 24" aria-hidden {...P}>
-      <path d="M4 4v16h16" />
-      <path d="M7 9l4 2 4-1 4 5" />
-      <circle cx="7" cy="9" r="1" />
-      <circle cx="11" cy="11" r="1" />
-      <circle cx="15" cy="10" r="1" />
-      <circle cx="19" cy="15" r="1" />
-    </svg>
+    <Ic>
+      <path d="M3 3v18h18" />
+      <path d="M7.5 6.5 13 8.5l6 5M7.5 6.5h.01M13 8.5h.01M19 13.5h.01" />
+      <path d="M7 17h2M12 17h2M17 17h2" />
+    </Ic>
   ),
+  // two curves of the same winding set side by side
   compare: (
-    <svg viewBox="0 0 24 24" aria-hidden {...P}>
-      <path d="M4 16c3-6 5-6 8 0s5 6 8 0" />
-      <path d="M4 10c3-6 5-6 8 0s5 6 8 0" strokeDasharray="2 2.5" />
-    </svg>
+    <Ic>
+      <path d="M2 9c3 0 3-6 6-6s4.5 9 8 9 4-4 6-4" />
+      <path d="M2 18c3 0 3-6 6-6s4.5 9 8 9 4-4 6-4" opacity=".55" />
+    </Ic>
   ),
+  // sheet with a curve over its text
   report: (
-    <svg viewBox="0 0 24 24" aria-hidden {...P}>
-      <path d="M7 3h7l4 4v14H7z" />
-      <path d="M14 3v4h4M10 12h5M10 15h5M10 18h3" />
-    </svg>
+    <Ic>
+      <path d="M6 2h8.5L20 7.5V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" />
+      <path d="M14 2v6h6M8 13.5c1.5 0 1.5-3 3-3s1.5 3 3 3h2M8 18h8" />
+    </Ic>
   ),
-  // open book: the training material
+  // winding model of the lessons: series inductance, capacitance to earth
   training: (
-    <svg viewBox="0 0 24 24" aria-hidden {...P}>
-      <path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5Z" />
-      <path d="M12 6.5V19" />
-    </svg>
+    <Ic>
+      <path d="M2 9h1.5a3 3 0 0 1 6 0 3 3 0 0 1 6 0H22M18.5 9v4.5M15 13.5h7M15 17.5h7M18.5 17.5V22" />
+    </Ic>
   ),
   help: (
-    <svg viewBox="0 0 24 24" aria-hidden {...P}>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.5v.7" />
-      <circle cx="12" cy="16.8" r=".6" />
-    </svg>
+    <Ic>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01" />
+    </Ic>
   ),
   about: (
-    <svg viewBox="0 0 24 24" aria-hidden {...P}>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M12 11v5.5" />
-      <circle cx="12" cy="7.8" r=".6" />
-    </svg>
+    <Ic>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 16v-4M12 8h.01" />
+    </Ic>
   ),
+  // settings of the thresholds
   standards: (
-    <svg viewBox="0 0 24 24" aria-hidden {...P}>
-      <path d="M5 7h9M18 7h1M5 12h3M12 12h7M5 17h11M20 17h-1" />
-      <circle cx="16" cy="7" r="2" />
-      <circle cx="10" cy="12" r="2" />
-      <circle cx="18" cy="17" r="2" />
-    </svg>
+    <Ic>
+      <path d="M3 5h9M16 5h5M3 12h3M10 12h11M3 19h11M18 19h3M14 3v4M8 10v4M16 17v4" />
+    </Ic>
   ),
 };
 
 /** Menu toggle: a panel with its left column, open or folded away. */
 export function RailIcon({ open }: { open: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden {...P}>
-      <rect x="3.5" y="4.5" width="17" height="15" rx="1.5" />
-      <path d="M9 4.5v15" />
-      {open ? <path d="M15.5 9.5 13 12l2.5 2.5" /> : <path d="M13 9.5l2.5 2.5-2.5 2.5" />}
-    </svg>
+    <Ic>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M9 3v18" />
+      {open ? <path d="m16 15-3-3 3-3" /> : <path d="m14 9 3 3-3 3" />}
+    </Ic>
   );
 }
 
-/** Brand mark: a winding coil whose last turn becomes a frequency response. */
+/** Brand mark: the transformer symbol over its frequency response, on the orange tile of Site Test Report. */
 export function BrandMark() {
   return (
-    <svg viewBox="0 0 40 40" width="34" height="34" aria-hidden>
-      <rect width="40" height="40" rx="7" fill="var(--winding)" />
-      <path
-        d="M7 26c0-6 4-6 4 0s4 6 4 0-4-6-4 0M15 26c0-6 4-6 4 0M19 26c3-12 5-12 7-2s3 6 7-12"
-        fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-      />
+    <svg viewBox="0 0 40 40" width="34" height="34" aria-hidden fill="none" stroke="var(--brand)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+      <rect width="40" height="40" rx="8" fill="var(--spark)" stroke="none" />
+      <circle cx="15.5" cy="14" r="7.5" />
+      <circle cx="24.5" cy="14" r="7.5" />
+      <path d="M6 27h8c3.5 0 3 7 6 7s2.5-7 6-7h8" />
     </svg>
   );
 }
 
-/** Icons of the tabs of one measurement (same grid and stroke as the rail icons) */
+/** Icons of the tabs of one measurement */
 export const TAB_ICONS: Record<string, JSX.Element> = {
-  // two response curves on log axes
+  // Bode diagram: magnitude over phase
   compare: (
-    <svg viewBox="0 0 24 24" aria-hidden {...P}>
-      <path d="M4 4v16h16" />
-      <path d="M6 14c2-1 3-6 5-6s2 8 4 8 2-5 4-7" />
-      <path d="M6 16c2-1 3-5 5-5s2 6 4 6 2-4 4-5" opacity=".55" />
-    </svg>
+    <Ic>
+      <path d="M3 3v18h18" />
+      <path d="M7 4c3 0 3 6 5.5 6S16 6 21 6M7 14h6v3.5h8" />
+    </Ic>
   ),
-  // correlation coefficient: three bands as bars
+  // Rxy: the frequency axis cut into the low, medium and high bands
   dlt911: (
-    <svg viewBox="0 0 24 24" aria-hidden {...P}>
-      <path d="M4 20h16" />
-      <rect x="5.5" y="9" width="3.5" height="11" />
-      <rect x="10.25" y="6" width="3.5" height="14" />
-      <rect x="15" y="12" width="3.5" height="8" />
-    </svg>
+    <Ic>
+      <path d="M2 10c3 0 3-6 6-6s4 8 7 8 4-5 7-5M2 19h20M2 16.5v5M9 16.5v5M15.5 16.5v5M22 16.5v5" />
+    </Ic>
   ),
-  // failure mode matched against a reference: magnifier over a check
+  // failure mode: discs of a winding, one pushed out of line
   ieee: (
-    <svg viewBox="0 0 24 24" aria-hidden {...P}>
-      <circle cx="10.5" cy="10.5" r="6" />
-      <path d="M15 15l5 5M8 10.5l2 2 3.5-4" />
-    </svg>
+    <Ic>
+      <path d="M12 2v2.5M5 6.5h14M5 11h9M12 15.5h9M5 20h14" />
+    </Ic>
   ),
-  // resonance peak
+  // resonance: a peak and a trough, both marked
   peaks: (
-    <svg viewBox="0 0 24 24" aria-hidden {...P}>
-      <path d="M3 18h3l3-4 3-9 3 9 3 4h3" />
-    </svg>
+    <Ic>
+      <path d="M2 13c3 0 3-5 5-5s3 9 6 9 3-7 9-7" />
+      <path d="M7 3v1.5M13 20.5V22M5 3h4M11 22h4" />
+    </Ic>
   ),
-  // indices: a gauge
+  // indices: the area between the two curves
   tb812: (
-    <svg viewBox="0 0 24 24" aria-hidden {...P}>
-      <path d="M4 17a8 8 0 0 1 16 0" />
-      <path d="M12 17l4-5" />
-      <circle cx="12" cy="17" r="1" />
-    </svg>
+    <Ic>
+      <path d="M2 8c6-6 11 3 20-3M2 17c6-3 11 5 20 1M8 9.5v3M15 9.5v6" />
+    </Ic>
+  ),
+};
+
+/** Small signs of the controls */
+export const TOOL_ICONS = {
+  settings: ICONS.standards,
+  // one band picked out on the logarithmic frequency grid
+  zone: (
+    <Ic>
+      <path d="M3 4v16M21 4v16" />
+      <rect x="8" y="4" width="8" height="16" rx="1" />
+      <path d="M12 8h.01M12 12v4" />
+    </Ic>
+  ),
+  check: (
+    <Ic>
+      <path d="M20 6 9 17l-5-5" />
+    </Ic>
+  ),
+  prev: (
+    <Ic>
+      <path d="m15 18-6-6 6-6" />
+    </Ic>
+  ),
+  next: (
+    <Ic>
+      <path d="m9 18 6-6-6-6" />
+    </Ic>
   ),
 };

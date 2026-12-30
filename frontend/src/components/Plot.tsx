@@ -28,8 +28,8 @@ function relayoutRange(e: Record<string, unknown>, log: boolean): [number, numbe
 
 const BASE_LAYOUT = {
   margin: { l: 64, r: 18, t: 30, b: 50 },
-  font: { family: "Barlow, Segoe UI, system-ui, sans-serif", size: 13, color: "#1b2733" },
-  hoverlabel: { font: { family: "Barlow, Segoe UI, sans-serif", size: 13 }, bordercolor: "#b9c1c9" },
+  font: { family: "Be Vietnam Pro, Segoe UI, system-ui, sans-serif", size: 12, color: "#10243d" },
+  hoverlabel: { font: { family: "Be Vietnam Pro, Segoe UI, sans-serif", size: 12 }, bordercolor: "#b8c4d1" },
   paper_bgcolor: "#ffffff",
   plot_bgcolor: "#ffffff",
   legend: { orientation: "h", y: 1.12, x: 0 },

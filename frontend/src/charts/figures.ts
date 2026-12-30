@@ -15,9 +15,9 @@ const BAND_FILL: Record<string, string> = {
   MF: "rgba(46,125,79,0.06)",
   HF: "rgba(143,106,0,0.07)",
 };
-export const BASELINE_COLOR = "#1e4e79";
-export const TEST_COLOR = "#c0392b";
-const EXTRA_COLORS = ["#5e4794", "#2e7d4f", "#8f6a00", "#0f7c8c", "#9c3d6f", "#59636e"];
+export const BASELINE_COLOR = "#0b5cad";
+export const TEST_COLOR = "#b8261c";
+const EXTRA_COLORS = ["#7c3aed", "#17773f", "#a16207", "#0e7490", "#be185d", "#475569"];
 
 /** Colours chosen by the user, per trace id; a trace without one keeps the colour of its role. */
 export type TraceColors = Record<string, string>;
@@ -144,7 +144,7 @@ function backdrop(std: Standards, opt: PlotOptions, fLo: number, fHi: number) {
       list.filter(wide).map((z) => ({
         xref: "x", yref: "paper", x: log ? (Math.log10(z.lo) + Math.log10(z.hi)) / 2 : (z.lo + z.hi) / 2, y, yanchor: "top",
         text: z.label, showarrow: false,
-        font: { size: 12, color: opt.bandLabels?.[z.key]?.color ?? (plain ? "#2f3b47" : "#6a7682") },
+        font: { size: 12, color: opt.bandLabels?.[z.key]?.color ?? (plain ? "#2c3f55" : "#4f6072") },
         // a light plate behind the label keeps it readable where curves and peak markers run through it
         bgcolor: "rgba(255,255,255,0.8)", borderpad: 2,
       })),
@@ -158,8 +158,8 @@ const span = (traces: Trace[]): [number, number] => {
 };
 
 const AXIS = {
-  title: { text: "Tần số (Hz)" }, exponentformat: "SI", gridcolor: "#e3e7eb",
-  linecolor: "#b9c1c9", minor: { showgrid: true, gridcolor: "#f1f3f5" },
+  title: { text: "Tần số (Hz)" }, exponentformat: "SI", gridcolor: "#e2e6ea",
+  linecolor: "#b8c4d1", minor: { showgrid: true, gridcolor: "#f0f2f4" },
 };
 function xAxisOf(opt: PlotOptions) {
   const log = (opt.scale ?? "log") === "log";
@@ -196,7 +196,7 @@ export function magnitudeFigure(r: TwoTraces, std: Standards, extras: Trace[] = 
   return {
     data: curves(r, extras, (t) => t.magDb, 1.6, names, opt),
     layout: {
-      xaxis: xAxisOf(opt), yaxis: { title: { text: "Biên độ (dB)" }, gridcolor: "#e3e7eb" },
+      xaxis: xAxisOf(opt), yaxis: { title: { text: "Biên độ (dB)" }, gridcolor: "#e2e6ea" },
       ...backdrop(std, opt, ...span([r.baseline, r.test, ...extras])),
     },
   };
@@ -206,7 +206,7 @@ export function phaseFigure(r: TwoTraces, std: Standards, extras: Trace[] = [], 
   return {
     data: curves(r, extras, (t) => t.phaseDeg, 1.4, names, opt),
     layout: {
-      xaxis: xAxisOf(opt), yaxis: { title: { text: "Góc pha (°)" }, range: [-185, 185], dtick: 45, gridcolor: "#e3e7eb" },
+      xaxis: xAxisOf(opt), yaxis: { title: { text: "Góc pha (°)" }, range: [-185, 185], dtick: 45, gridcolor: "#e2e6ea" },
       ...backdrop(std, opt, ...span([r.baseline, r.test, ...extras])),
     },
   };
@@ -225,8 +225,8 @@ export function bodeFigure(
     data: [...mag, ...markers.map((m) => ({ ...m, yaxis: "y" })), ...phase],
     layout: {
       xaxis: { ...xAxisOf(opt), anchor: "y2" },
-      yaxis: { title: { text: "Biên độ (dB)" }, gridcolor: "#e3e7eb", domain: [0.53, 1] },
-      yaxis2: { title: { text: "Góc pha (°)" }, range: [-185, 185], dtick: 90, gridcolor: "#e3e7eb", domain: [0, 0.45] },
+      yaxis: { title: { text: "Biên độ (dB)" }, gridcolor: "#e2e6ea", domain: [0.53, 1] },
+      yaxis2: { title: { text: "Góc pha (°)" }, range: [-185, 185], dtick: 90, gridcolor: "#e2e6ea", domain: [0, 0.45] },
       ...backdrop(std, { ...opt, labelRows: opt.labelRows ?? (opt.backdrop && !["dlt911", "none"].includes(opt.backdrop) ? [0.995, 0.445] : [0.995]) }, ...span([r.baseline, r.test, ...extras])),
     },
   };
@@ -267,7 +267,7 @@ export function diffFigure(r: Pick<PairResult, "aligned">, std: Standards, opt: 
     data: [{ x: a.freq, y: a.yDb.map((v, i) => v - a.xDb[i]), name: "ΔdB = Y − X", mode: "lines", line: { color: "#44515e", width: opt.lineWidth ?? 1.2 } }],
     layout: {
       xaxis: xAxisOf(opt),
-      yaxis: { title: { text: "ΔdB (lần đo − baseline)" }, zeroline: true, zerolinecolor: "#8b959e", gridcolor: "#e3e7eb" },
+      yaxis: { title: { text: "ΔdB (lần đo − baseline)" }, zeroline: true, zerolinecolor: "#8b959e", gridcolor: "#e2e6ea" },
       ...backdrop(std, opt, a.freq[0], a.freq[a.freq.length - 1]), showlegend: false,
     },
   };

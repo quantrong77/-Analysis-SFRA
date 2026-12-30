@@ -95,7 +95,7 @@ const GUIDE: Step[] = [
     lede: "Học nền tảng lý thuyết, thử hàm truyền trực quan, giả lập hư hỏng và làm bài tập chẩn đoán. Mở từ phần Huấn luyện ở đầu menu bên trái.",
     items: [
       "Lý thuyết: đi từ cơ bản (miền thời gian và miền tần số, hàm truyền, vì sao phân tích trong miền tần số, decibel và thang logarit) tới mạch tương đương của cuộn dây, phép đo hở mạch, ngắn mạch, dấu hiệu thay đổi và cách chia dải. Mỗi câu ghi nguồn; mục lục ở đầu trang, danh mục Tài liệu tham khảo ở cuối.",
-      "Lab hàm truyền: chọn mạch (R–L đơn giản, cuộn dây hở mạch hoặc ngắn mạch), chọn tần số bằng thanh trượt, nút Quét, nút ◀ Cộng hưởng / Cộng hưởng ▶ hoặc bấm thẳng lên đồ thị biên độ, pha.",
+      "Lab hàm truyền: chọn mạch (R–L đơn giản, cuộn dây hở mạch hoặc ngắn mạch), chọn tần số bằng thanh trượt, nút Quét, hai nút Cộng hưởng (mũi tên trái, phải) hoặc bấm thẳng lên đồ thị biên độ, pha.",
       "Trong Lab, sóng Vin và Vout chạy trên cùng trục, mũi tên chỉ thời gian trễ giữa hai đỉnh; véc-tơ pha, các ô số liệu và hai ô giải thích biên độ, pha cập nhật theo tần số đang chọn. Vout được phóng to cho dễ nhìn; tích Vẽ Vout đúng tỉ lệ với Vin để thấy độ lớn thật. App nhớ mạch và tần số khi chuyển tab.",
       "Cấu hình đo: sơ đồ đấu dây của bốn kiểu đo (đầu – cuối hở mạch, đầu – cuối ngắn mạch, điện dung và cảm ứng giữa các cuộn dây) và danh mục kiểm tra trước khi đo.",
       "Giả lập hư hỏng: chọn dạng hư hỏng, mức độ, vị trí, phép đo hở mạch hoặc ngắn mạch, xem giản đồ thay đổi trên mô hình mạch hình thang cùng phân tích của app. Lab và Giả lập dùng mô hình minh họa xu hướng, không phải số liệu máy thật, không dùng để chẩn đoán.",
