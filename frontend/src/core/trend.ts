@@ -122,7 +122,7 @@ export function computeTrend(traces: Trace[], baselineSession: string, std: Stan
     });
     const first = list[0];
     return {
-      key, index: first.index, label: displayLabel(first), group: measurementGroup(first.label, std),
+      key, index: first.index, label: displayLabel(first), group: measurementGroup(first.label, std, list),
       baseline, points, status: trendStatus(points, std),
     };
   });

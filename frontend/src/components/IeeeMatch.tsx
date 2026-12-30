@@ -120,7 +120,7 @@ export default function IeeeMatch({ r, std }: { r: PairResult; std: Standards })
           ))}
       </ol>
       <p className="muted small">
-        Phép đo giữa các cuộn dây (nhóm Xuyên cuộn) không đối chiếu; phép đo khác được xét là hở mạch, trừ khi file ghi có cuộn dây nối tắt. Không đối chiếu được dạng không có trong IEEE C57.149 6.5. Cùng một dạng
+        Phép đo giữa các cuộn dây không đối chiếu; phép đo khác được xét là hở mạch, trừ khi file ghi có cuộn dây nối tắt. Không đối chiếu được dạng không có trong IEEE C57.149 6.5. Cùng một dạng
         hư hỏng ảnh hưởng khác nhau tùy kiểu và thiết kế máy; dải tần trong các bảng chỉ là gần đúng (IEEE C57.149 6.5).
       </p>
     </div>

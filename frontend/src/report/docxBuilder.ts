@@ -187,7 +187,7 @@ export function buildReport(input: ReportInput): Document {
   children.push(
     h1("3. Bảng tổng hợp kết quả"),
     table(
-      ["STT", "Phép đo", "Nhóm", "RLF", "RMF", "RHF", "Mức độ", "Hành động", "Ghi chú"],
+      ["STT", "Phép đo", "Cuộn dây đo", "RLF", "RMF", "RHF", "Mức độ", "Hành động", "Ghi chú"],
       results.map((r) => [
         r.index !== null ? String(r.index) : "–", r.label, r.group.label,
         num(r.bands.LF?.rxy), num(r.bands.MF?.rxy), num(r.bands.HF?.rxy),

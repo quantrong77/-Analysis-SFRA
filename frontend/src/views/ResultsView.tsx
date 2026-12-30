@@ -92,7 +92,7 @@ export default function ResultsView({ std, group, results, onOpen, onCompare }: 
             <tr>
               <th>STT</th>
               <th>Phép đo</th>
-              <th>Nhóm</th>
+              <th title={std.measurement_groups.source}>Cuộn dây đo</th>
               {bands.map((b) => (
                 <th key={b} className="num" title={std.dlt911.bands[b].source}>
                   R{b}

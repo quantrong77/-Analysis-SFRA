@@ -278,16 +278,34 @@ trend:
     stable: "RMF, RHF không giảm quá {pct} % so với kỳ {first}."
 
 # Phân nhóm phép đo để lọc bảng kết quả (đặc tả mục 7, màn hình 3).
-# So khớp biểu thức chính quy với ký hiệu phép đo, phân biệt hoa/thường; nhóm đầu tiên khớp được chọn.
+# So khớp biểu thức chính quy với ký hiệu phép đo (đã quy đổi đầu cực theo terminal_aliases), phân biệt
+# hoa/thường; nhóm đầu tiên khớp được chọn. Máy tự ngẫu xét nhóm trong `autotransformer` trước.
 measurement_groups:
   internal: true
-  source: "Ngưỡng nội bộ (cấu hình được) - phân nhóm theo ký hiệu phép đo"
+  source: "Ngưỡng nội bộ (cấu hình được) - phân nhóm theo ký hiệu phép đo; tên nhóm theo IEEE C57.149-2012, 4.6 và IEC 60076-18:2012, 2.6-2.8"
+  autotransformer:
+    # IEEE C57.149-2012, 4.6.1: cuộn nối tiếp (Series), cuộn chung (Common) dùng cho máy tự ngẫu; 4.6.3: H1-X1 của
+    # máy tự ngẫu là phép đo hở mạch trên cuộn nối tiếp, không phải phép đo giữa các cuộn dây.
+    # A-N đo qua cả hai cuộn: CIGRE TB 342, Hình 13.
+    source: "IEEE C57.149-2012, 4.6.1, 4.6.3, Bảng 3; CIGRE TB 342, Hình 13"
+    # máy là tự ngẫu khi một trường của file đo khớp (không phân biệt hoa/thường)
+    declared_by:
+      testTemplate: "auto"
+      TransformerType: "auto"
+      WindingConfig: "auto"
+      Autotransformer: "^(true|yes|y|1)$"
+    groups:
+      # có đầu nối đất thì A-a là phép đo cảm ứng giữa các cuộn dây (IEEE C57.149 4.6.4, Bảng 3)
+      - {id: series, label: "Cuộn nối tiếp", pattern: "^(A-a|a-A|B-b|b-B|C-c|c-C)$", ungrounded: true}
+      - {id: common, label: "Cuộn chung", pattern: "^([a-c]-[Nn]|[Nn]-[a-c])$"}
+      - {id: series_common, label: "Cuộn nối tiếp + cuộn chung", pattern: "^([A-C]-[Nn]|[Nn]-[A-C])$"}
   groups:
-    - {id: inter, label: "Xuyên cuộn", pattern: "^[A-C]-[a-c]$"}
-    - {id: hv, label: "Cao áp", pattern: "^[A-C]-([A-C]|N|n)$"}
-    - {id: lv, label: "Hạ áp", pattern: "^[a-c]-([a-c]|N|n)$"}
-    - {id: tv, label: "Đệ tam", pattern: '^Y\d-Y\d$'}
-  other: {id: other, label: "Khác"}
+    - {id: inter, label: "Giữa các cuộn dây", pattern: '^([A-C]-[a-c]|[a-c]-[A-C]|[A-Ca-c]-Y\d|Y\d-[A-Ca-c])$'}
+    - {id: hv, label: "Cuộn cao áp", pattern: "^([A-C]-([A-C]|N|n)|[Nn]-[A-C])$"}
+    - {id: lv, label: "Cuộn hạ áp", pattern: "^([a-c]-([a-c]|N|n)|[Nn]-[a-c])$"}
+    # 3.1-3.2: cách ghi cuộn.đầu cực của phần mềm Doble; Y1_A-Y2_A: tổ máy một pha
+    - {id: tv, label: "Cuộn đệ tam", pattern: '^(Y\d([_-][A-C])?-Y\d([_-][A-C])?|3\.\d-3\.\d)$'}
+  other: {id: other, label: "Chưa phân loại"}
 
 # Định dạng file của hãng máy đo (đặc tả mục 4, giai đoạn 5)
 vendors:
@@ -362,7 +380,7 @@ interpretation:
   core_shift_up_percent: 5.0
   # nhóm phép đo không đối chiếu: các Bảng 7–15 chỉ mô tả phép đo hở mạch và ngắn mạch
   skip_groups: [inter]
-  skip_note: "IEEE C57.149 Bảng 7–15 chỉ mô tả phép đo hở mạch và ngắn mạch; phép đo giữa các cuộn dây (xuyên cuộn) không đối chiếu."
+  skip_note: "IEEE C57.149 Bảng 7–15 chỉ mô tả phép đo hở mạch và ngắn mạch; phép đo giữa các cuộn dây không đối chiếu."
   # trung bình (lần đo − baseline) trong 20–200 Hz tăng ít nhất từng này dB: đường hở mạch trông như
   # đường ngắn mạch (IEEE 6.5.6 Bảng 12; 6.5.4 Bảng 10: "open circuit core appears loaded")
   lf_rise_db: 6.0
