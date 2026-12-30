@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { checkTrace } from "../core/quality";
-import { displayLabel, measurementIdOf, UNKNOWN_DAY, type MeasurementId, type TransformerGroup } from "../core/pairing";
+import { displayLabel, measurementIdOf, originalName, pairedName, UNKNOWN_DAY, type MeasurementId, type TransformerGroup } from "../core/pairing";
 import type { Identity } from "../state/useWorkspace";
 import { locate, PHASES, phaseLabel, type DeviceTree } from "../devices";
 import type { Standards } from "../core/standards";
@@ -813,12 +813,14 @@ export default function ImportView(p: Props) {
                       ) : (
                         <span className="muted">—</span>
                       );
+                    const inFiles = base && test ? pairedName([[base, test]]) : base || test ? originalName((base || test)!) : r.label;
                     const edited = r.candidates.some((id) => byId.get(id)?.measurementOriginal);
                     return (
                       <tr key={r.key} className={[problem && problem !== "quality" ? "miss" : "", open ? "open" : ""].join(" ").trim()}>
                         <td className="num">{r.index ?? "–"}</td>
                         <td className="pair-name">
                           <strong>{r.label}</strong>
+                          {inFiles !== r.label && <div className="muted small">Trong file: {inFiles}</div>}
                           {edited && <div className="muted small">Đã sửa phép đo</div>}
                         </td>
                         <td className="pair-file" data-side="Baseline">

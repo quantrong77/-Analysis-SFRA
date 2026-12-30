@@ -3,6 +3,7 @@
  * STT_PhepDo_date_time, otherwise the sweep / trace name). Never the traceName inside a
  * FRA v2.0 file. Transformers grouped by serial number; oldest session = default baseline.
  */
+import { stripDateSuffix } from "./parsers/common";
 import type { Trace } from "./types";
 
 /** Session of files whose measurement date could not be read; never a default baseline or test session. */
@@ -66,6 +67,17 @@ export const displayLabel = (t: Trace): string =>
   t.index !== null || measurementConfig(t) === "open"
     ? t.label
     : `${t.label} (nối tắt${hasShort(t) ? ` ${t.setting.shortedTerminal}` : ""})`;
+
+/** Name of the measurement as its own file writes it, whatever it was re-labelled to; instruments name the same one differently. */
+export const originalName = (t: Trace): string =>
+  // a generic CSV has no name inside: the one read from the file name
+  (t.formatId === "generic_csv" ? "" : stripDateSuffix(t.traceName)) || t.measurementOriginal?.label || t.label;
+
+/** Names in the baseline and test files put together: "HA-MA / A-a", or one name when both write the same. */
+export const pairedName = (pairs: [Trace, Trace][]): string => {
+  const side = (k: 0 | 1) => [...new Set(pairs.map((x) => originalName(x[k])))].join(", ");
+  return [...new Set([side(0), side(1)])].join(" / ");
+};
 
 export interface PairRow {
   key: string;

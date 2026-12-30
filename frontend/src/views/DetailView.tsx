@@ -9,7 +9,7 @@ import { TAB_ICONS } from "../components/Icons";
 import { InternalTag, LevelBadge, Warnings } from "../components/common";
 import type { PairResult } from "../core/analysis";
 import { bandLevel, levelConditions } from "../core/dlt911";
-import { dayKey, measurementConfig, type PairRow, type TransformerGroup } from "../core/pairing";
+import { pairedName, dayKey, measurementConfig, type PairRow, type TransformerGroup } from "../core/pairing";
 import { fmtHz, fmtHzShort } from "../core/quality";
 import { fmtNum } from "../core/rules";
 import type { Standards } from "../core/standards";
@@ -385,7 +385,7 @@ function SetupCompare({ r, std, row, byId, onPick, onSetDate, colors }: {
     <section>
       <h2>Cấu hình đo</h2>
       <p className="muted small">
-        {r.group.label}. Căn lưới {r.aligned.modeLabel}, {r.aligned.freq.length} điểm từ {fmtHz(r.aligned.fLo)} đến {fmtHz(r.aligned.fHi)}.
+        Tên trong file gốc: {pairedName([[r.baseline, r.test]])}. Căn lưới {r.aligned.modeLabel}, {r.aligned.freq.length} điểm từ {fmtHz(r.aligned.fLo)} đến {fmtHz(r.aligned.fHi)}.
       </p>
       {differing.length > 0 && (
         <>
