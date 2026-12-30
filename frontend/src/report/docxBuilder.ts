@@ -7,6 +7,7 @@ import {
   TableRow, TextRun, VerticalAlign, WidthType,
 } from "docx";
 import type { PairResult } from "../core/analysis";
+import { pairedName } from "../core/pairing";
 import { peakStatusLabel } from "../core/peaks";
 import { fmtHz } from "../core/quality";
 import type { Conclusion } from "../core/rules";
@@ -187,9 +188,9 @@ export function buildReport(input: ReportInput): Document {
   children.push(
     h1("3. Bảng tổng hợp kết quả"),
     table(
-      ["STT", "Phép đo", "Nhóm", "RLF", "RMF", "RHF", "Mức độ", "Hành động", "Ghi chú"],
+      ["STT", "Phép đo", "Tên trong file gốc", "RLF", "RMF", "RHF", "Mức độ", "Hành động", "Ghi chú"],
       results.map((r) => [
-        r.index !== null ? String(r.index) : "–", r.label, r.group.label,
+        r.index !== null ? String(r.index) : "–", r.label, pairedName([[r.baseline, r.test]]),
         num(r.bands.LF?.rxy), num(r.bands.MF?.rxy), num(r.bands.HF?.rxy),
         levelCell(r), r.action, warnText(r),
       ]),
@@ -204,10 +205,15 @@ export function buildReport(input: ReportInput): Document {
 
   // 5. Detail per measurement
   children.push(h1("4. Chi tiết từng phép đo"), p(`Gồm ${results.length} phép đo, mỗi phép đo một trang: giản đồ Bode biên độ và góc pha xếp chồng, bảng tính trung gian theo ${d.source}.`));
+  // the names in the files, where they are not the label already
+  const fileName = (r: PairResult) => {
+    const name = pairedName([[r.baseline, r.test]]);
+    return name === r.label ? "" : ` (trong file: ${name})`;
+  };
   results.forEach((r, i) => {
     children.push(
       // each measurement on its own page, so heading, charts and table stay together
-      h2(`4.${i + 1}. Phép đo ${r.index ?? ""} – ${r.label} (${r.group.label})`, true),
+      h2(`4.${i + 1}. Phép đo ${r.index ?? ""} – ${r.label}${fileName(r)}`, true),
       p(`Baseline: ${r.baseline.sourceName}. Lần đo: ${r.test.sourceName}.`, { size: small }),
       p(`Đầu đo baseline ${r.baseline.setting.redLead || "–"} → ${r.baseline.setting.blackLead || "–"}, lần đo ${r.test.setting.redLead || "–"} → ${r.test.setting.blackLead || "–"}; ${r.test.setting.measurementType || ""}${r.test.setting.shortedTerminal && r.test.setting.shortedTerminal !== "none" ? `, nối tắt ${r.test.setting.shortedTerminal}` : ""}.`, { size: small }),
     );

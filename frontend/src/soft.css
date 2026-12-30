@@ -1,0 +1,875 @@
+/*
+ * Soft raised look ("nổi mềm"): the shell, the controls, and the two working screens laid out for it
+ * (measurement detail, data import). Tokens are in styles.css. Loaded after styles.css.
+ */
+
+/* ---------- surfaces ---------- */
+.card {
+  background: var(--card);
+  border-radius: 14px;
+  box-shadow: var(--raise);
+}
+
+/* ---------- controls: raised, pressed while held or chosen; fields pressed in ---------- */
+button {
+  border-color: var(--ctl);
+  background: var(--card);
+  box-shadow: var(--raise-sm);
+}
+button:hover:not(:disabled) {
+  background: #fff;
+}
+button:active:not(:disabled) {
+  box-shadow: var(--press);
+}
+button[aria-pressed="true"],
+button[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: var(--winding);
+  background: var(--winding-tint);
+  color: var(--winding-dark);
+  box-shadow: var(--press);
+}
+/* faded text would be hard to read on grey: a disabled button loses its relief instead */
+button:disabled {
+  opacity: 1;
+  border-color: var(--rule-strong);
+  background: var(--plate);
+  color: #566472;
+  box-shadow: none;
+}
+button.primary:disabled {
+  border-color: var(--rule-strong);
+  background: #cfd7de;
+  color: var(--muted);
+}
+button.link,
+button.link:hover:not(:disabled),
+.device-tree .node,
+.plot-menu button,
+.tab,
+.nav-item,
+.tool-btn {
+  box-shadow: none;
+}
+button.link,
+button.link:hover:not(:disabled),
+.tab,
+.nav-item,
+.tool-btn {
+  background: none;
+}
+button.link:hover:not(:disabled) {
+  color: var(--winding-dark);
+  text-decoration-thickness: 2px;
+}
+button.danger:not(.link) {
+  border-color: var(--test);
+}
+select,
+input[type="date"],
+input[type="datetime-local"],
+input[type="number"],
+input[type="text"],
+input:not([type]),
+textarea {
+  border: 1px solid var(--ctl);
+  border-radius: var(--radius);
+  background-color: var(--sheet);
+  box-shadow: var(--press);
+}
+select {
+  min-height: 36px;
+}
+input[type="datetime-local"] {
+  padding: 6px 8px;
+}
+select:disabled {
+  border-color: var(--rule-strong);
+  box-shadow: none;
+}
+
+/* a groove with one raised choice: small switches and the tabs */
+.seg,
+.tabs {
+  gap: 3px;
+  max-width: 100%;
+  padding: 3px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--paper);
+  box-shadow: var(--press);
+}
+.tabs {
+  display: flex;
+  width: fit-content;
+  scrollbar-width: none;
+}
+.seg button,
+.seg button:first-of-type,
+.seg button:last-of-type,
+.tab {
+  min-height: 34px;
+  margin: 0;
+  padding: 5px 13px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--ink-2);
+}
+.seg button.on,
+.seg button.on:hover:not(:disabled),
+.tab.on,
+.tab.on:hover:not(:disabled) {
+  border-color: var(--ctl);
+  background: var(--sheet);
+  box-shadow: var(--raise-sm);
+  color: var(--winding-dark);
+}
+.seg button:disabled,
+.tab:disabled {
+  border-color: transparent;
+  background: none;
+  color: #66737f;
+}
+.seg button:focus-visible,
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---------- shell ---------- */
+.result-tabs {
+  margin-top: 0;
+}
+.nav-item,
+.nav-item:disabled {
+  min-height: 42px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+}
+.nav-item:hover:not(:disabled) {
+  background: var(--card);
+  box-shadow: var(--raise-sm);
+}
+.nav-item.on,
+.nav-item.on:hover {
+  background: var(--winding-tint);
+  color: var(--winding-dark);
+  box-shadow: var(--press);
+}
+.tool-btn {
+  border-color: transparent;
+}
+.tool-btn.on {
+  background: var(--winding-tint);
+  box-shadow: var(--press);
+}
+.storage-error {
+  border-left: 0;
+  border-radius: 12px;
+}
+.main {
+  padding-top: 16px;
+}
+
+/* ---------- transformer in view: one line ---------- */
+.plate {
+  display: grid;
+  grid-template-columns: minmax(170px, 1.3fr) repeat(3, minmax(130px, 1fr)) auto;
+  gap: 10px 18px;
+  align-items: end;
+  margin: 14px 0;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--raise);
+}
+.plate-id {
+  align-self: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.plate-name {
+  display: block;
+  font-family: var(--font-cond);
+  font-weight: 600;
+  font-size: 21px;
+  line-height: 1.15;
+}
+.plate-cell,
+.plate-verdict {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.plate-verdict {
+  justify-items: start;
+}
+.plate-k {
+  font-size: 13px;
+  color: var(--muted);
+}
+.plate-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  font-weight: 500;
+}
+.plate-v {
+  padding: 5px 14px;
+  border-radius: 99px;
+  font-weight: 600;
+}
+
+/* ---------- measurement detail ---------- */
+.pick-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.pick-head h1 {
+  font-size: 26px;
+}
+.pick-stepper {
+  display: inline-flex;
+  gap: 6px;
+  min-width: 0;
+}
+.pick-select {
+  min-width: 14ch;
+  max-width: 34ch;
+  padding: 4px 10px;
+  font-family: var(--font-cond);
+  font-size: 19px;
+  font-weight: 600;
+}
+.pick-step {
+  width: 40px;
+  min-height: 38px;
+  padding: 0;
+  font-size: 22px;
+  line-height: 1;
+}
+.pick-select.flash {
+  animation: pick-flash 0.9s ease-out;
+}
+@keyframes pick-flash {
+  from {
+    background-color: var(--winding-tint);
+  }
+}
+.pick-action {
+  flex: 1 1 260px;
+}
+.pick-head .badge {
+  padding: 3px 12px;
+  font-size: 15px;
+}
+.detail-view > .detail-work {
+  margin-top: 14px;
+}
+.detail-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 336px;
+  gap: 16px;
+  align-items: start;
+}
+/* the settings column takes its place beside the plots: the rest goes below */
+.detail-work:has(.with-settings) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.settings-col .partition-pick {
+  display: flex;
+}
+.settings-col select {
+  min-width: 0;
+  width: 100%;
+}
+.detail-main {
+  min-width: 0;
+  padding: 12px 14px 14px;
+}
+.detail-main > .tabs {
+  margin-top: 0;
+}
+.detail-main > .tab-panel {
+  padding-top: 10px;
+}
+.detail-main .analysis-frame {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.plot-bar {
+  flex-wrap: wrap;
+}
+.plot-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.plot-quick > button {
+  padding: 6px 12px;
+}
+.detail-main .plot-stage {
+  margin-top: 10px;
+}
+.detail-main .plot-stage .plot,
+.detail-main .plot-stage .plot:hover,
+.detail-main .plot-stage .plot:focus-within {
+  overflow: hidden;
+  border: 1px solid var(--rule-strong);
+  background: #fff;
+  box-shadow: none;
+}
+.detail-side {
+  padding: 2px 16px 8px;
+}
+.detail-side > section {
+  padding: 14px 0;
+}
+.detail-side > section + section {
+  border-top: 1px solid var(--rule);
+}
+.detail-side h2 {
+  margin-bottom: 8px;
+  font-size: 18px;
+}
+.detail-side h3 {
+  margin: 10px 0 4px;
+  font-size: 14.5px;
+}
+.detail-side ul.warns {
+  margin: 0;
+  font-size: 14px;
+}
+.detail-side ul.warns li + li {
+  margin-top: 6px;
+}
+.detail-side summary {
+  margin-top: 0;
+  padding: 7px 0;
+}
+
+/* Rxy of one band: value, level, distance to the threshold; zooms the plots to the band */
+.band-row {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 0 10px;
+  align-items: baseline;
+  width: 100%;
+  padding: 7px 8px 9px;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  text-align: left;
+  font-weight: 400;
+}
+.band-row:hover:not(:disabled) {
+  border-color: var(--ctl);
+  background: var(--sheet);
+  color: inherit;
+}
+.band-row strong,
+.band-value {
+  font-family: var(--font-cond);
+  font-weight: 600;
+  font-size: 16px;
+}
+.band-value {
+  font-size: 21px;
+}
+.band-row .badge {
+  justify-self: end;
+}
+.band-note {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--muted);
+}
+.band-meter {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 8px;
+  margin-top: 7px;
+  border-radius: 9px;
+  background: #d5dde4;
+  box-shadow: var(--press);
+}
+.band-meter i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 9px;
+}
+.band-meter b {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--ink);
+}
+.setup {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+.setup th,
+.setup td {
+  padding: 6px;
+  border-top: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.setup thead th {
+  border-top: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.setup thead td {
+  border-top: 0;
+}
+.setup tbody th {
+  color: var(--muted);
+}
+.setup.differs tbody :is(th, td) {
+  background: var(--amber-tint);
+  color: var(--ink);
+}
+.setup-file {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  margin-bottom: 12px;
+}
+.setup-file > select {
+  width: 100%;
+}
+
+/* ---------- data import ---------- */
+.load-frames {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.load-frame,
+.target-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px;
+}
+.load-frame > *,
+.target-bar > * {
+  margin: 0;
+}
+.target-bar select {
+  width: 100%;
+}
+.target-bar > .link {
+  align-self: flex-start;
+}
+.target-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.frame-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.frame-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.step {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: var(--press);
+  font-family: var(--font-cond);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.step svg {
+  width: 17px;
+  height: 17px;
+}
+.step.done {
+  background: var(--v-normal-bg);
+  color: var(--v-normal);
+}
+.dropzone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1.5px dashed var(--ctl);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: var(--press);
+}
+.dropzone > span {
+  flex: 1 1 90px;
+}
+.frame-group {
+  display: grid;
+  gap: 4px;
+}
+.frame-group > * {
+  margin: 0;
+}
+.frame-group summary {
+  margin: 0;
+}
+.frame-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+}
+.pair-frame {
+  padding: 14px 16px 16px;
+}
+.pair-frame > .frame-head + p {
+  margin: 6px 0 0;
+}
+.pair-frame .frame-head .seg {
+  margin-left: auto;
+}
+.pair-summary {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--amber);
+  background: var(--amber-tint);
+}
+.pair-summary.ok {
+  color: var(--v-normal);
+  background: var(--v-normal-bg);
+}
+.pair-table td {
+  height: 46px;
+}
+.pair-table tr.miss td {
+  background: #fdf8ea;
+}
+.pair-table td.pair-file {
+  max-width: 34ch;
+}
+.pair-table td.pair-file select {
+  width: 100%;
+  min-width: 22ch;
+}
+.pair-date {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+}
+.pair-file .file-name {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pair-state summary {
+  margin: 0;
+  font-size: 13px;
+}
+.pair-actions {
+  white-space: nowrap;
+  text-align: right !important;
+}
+.pair-actions button + button {
+  margin-left: 14px;
+}
+/* the next step stays in reach while the pairs are checked */
+.pair-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 12px -16px 0;
+  padding: 12px 16px;
+  border-top: 1px solid var(--rule);
+  border-radius: 0 0 14px 14px;
+  background: var(--card);
+}
+.pair-frame .group-tools {
+  margin-top: 0;
+}
+
+/* ---------- narrower screens ---------- */
+@media (max-width: 1240px) {
+  .detail-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .load-frames {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .target-bar {
+    grid-column: 1 / -1;
+  }
+  .plate {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .plate-id {
+    grid-column: 1 / 3;
+  }
+  .plate-verdict {
+    grid-area: 1 / 3;
+    justify-items: end;
+  }
+}
+@media (max-width: 860px) {
+  /* fingers: 44 px, except links inside a sentence */
+  button:not(.link),
+  select,
+  input:not([type="checkbox"], [type="color"], [type="range"], [type="radio"]) {
+    min-height: 44px;
+  }
+  .plate-select,
+  .tab,
+  .seg button:nth-of-type(n) {
+    min-height: 44px;
+  }
+  .tool-btn,
+  .rail-toggle,
+  .pick-step {
+    min-width: 44px;
+  }
+  .pair-actions .link,
+  .frame-facts .link,
+  .target-bar > .link {
+    min-height: 44px;
+  }
+  .detail-side summary,
+  .pair-state summary,
+  .frame-group summary {
+    padding: 11px 0;
+  }
+  /* the screens are at the bottom, under the thumb */
+  .shell {
+    padding-bottom: 66px;
+  }
+  /* the device picker of the menu names the transformer in work */
+  .rail:has(.rail-tx) .brand,
+  .rail:not([hidden]):has(.rail-tx) ~ .content .topbar-context {
+    display: none;
+  }
+  .rail-tx,
+  .rail-tx select {
+    flex: 1;
+    min-width: 0;
+  }
+  .rail {
+    padding: 6px 16px;
+  }
+  .topbar-view {
+    flex: 1 1 120px;
+    min-width: 0;
+    font-size: 16px;
+    line-height: 1.2;
+  }
+  .nav-list {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 30;
+    display: flex;
+    gap: 4px;
+    width: auto;
+    padding: 4px 6px;
+    border-top: 1px solid var(--rule);
+    background: var(--paper);
+  }
+  .nav-group {
+    flex: 1;
+  }
+  .nav-group + .nav-group {
+    flex: 3;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .nav-item {
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    min-height: 54px;
+    padding: 2px;
+    font-size: 12.5px;
+    line-height: 1.2;
+    text-align: center;
+    white-space: normal;
+  }
+  .nav-item svg {
+    display: block;
+  }
+  .shell.rail-hidden {
+    padding-bottom: 0;
+  }
+  .tabs {
+    flex-wrap: nowrap;
+  }
+  .tab {
+    padding: 5px 11px;
+  }
+  .tab svg {
+    display: none;
+  }
+  .plate {
+    padding: 12px 14px;
+  }
+  .pick-stepper {
+    width: 100%;
+  }
+  .pick-select {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+  }
+  .detail-main {
+    padding: 10px;
+  }
+  /* two rows above the plots: axis and zones, then the second plot and the settings */
+  .plot-quick {
+    display: contents;
+  }
+  .plot-quick > .seg:first-child {
+    order: -2;
+  }
+  .plot-quick > button:first-of-type {
+    order: -1;
+    margin-right: auto;
+  }
+  .plot-quick > button:disabled {
+    display: none;
+  }
+  .seg button:nth-of-type(n) {
+    padding: 5px 10px;
+  }
+  .load-frames {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* no dragging of files on a phone */
+  .dropzone > span {
+    display: none;
+  }
+  .dropzone > button {
+    flex: 1;
+  }
+  .pair-frame .frame-head .seg {
+    margin-left: 0;
+  }
+  /* one pair, one short block: files are listed while they are being changed */
+  .pair-table,
+  .pair-table tbody {
+    display: block;
+  }
+  .pair-table thead,
+  .pair-table td.num {
+    display: none;
+  }
+  .pair-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 12px;
+    padding: 8px 12px 2px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .pair-table tr.miss {
+    background: #fdf8ea;
+  }
+  .grid.pair-table tbody tr td {
+    height: auto;
+    max-width: none;
+    padding: 2px 0;
+    border: 0;
+  }
+  .pair-table td.pair-state {
+    grid-area: 1 / 2;
+    max-width: 58vw;
+  }
+  .pair-table td.pair-actions {
+    grid-column: 1 / -1;
+    text-align: left !important;
+  }
+  .pair-table tr:not(.open) .pair-file {
+    display: none;
+  }
+  .pair-table .pair-file {
+    grid-column: 1 / -1;
+  }
+  .pair-table .pair-file::before {
+    content: attr(data-side);
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .pair-foot {
+    bottom: 63px;
+  }
+  .rail-hidden .pair-foot {
+    bottom: 0;
+  }
+  .pair-foot .primary {
+    width: 100%;
+  }
+}
+@media (max-width: 560px) {
+  .plate {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 10px;
+  }
+  .plate-id {
+    flex: 1 1 45%;
+  }
+  .plate-verdict {
+    flex: none;
+  }
+  .plate-cell {
+    order: 1;
+  }
+  .plate-verdict .plate-k,
+  .pick-head h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .plate-cell {
+    flex: 1 1 100px;
+  }
+  .plate-select {
+    padding: 4px;
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pick-select.flash {
+    animation: none;
+  }
+}

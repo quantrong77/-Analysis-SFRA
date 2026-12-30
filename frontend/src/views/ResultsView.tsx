@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import type { TransformerGroup } from "../core/pairing";
+import { phasePattern } from "../core/compare";
+import { pairedName, type TransformerGroup } from "../core/pairing";
 import type { GridMode } from "../core/resample";
 import { fmtNum, transformerConclusion } from "../core/rules";
 import type { Standards } from "../core/standards";
@@ -25,16 +26,21 @@ export const MODE_OPTIONS: { value: GridMode; label: string }[] = [
   { value: "C", label: "C: lưới log 200 điểm/decade" },
 ];
 
+/** Filter key: the same measurement on the three phases goes together */
+const familyOf = (label: string) => phasePattern(label)?.pattern ?? label;
+
 export default function ResultsView({ std, group, results, onOpen, onCompare }: Props) {
   const [filter, setFilter] = useState<string>("all");
   const ok = results.filter((r) => r.result).map((r) => r.result!);
   const conclusion = useMemo(() => (ok.length ? transformerConclusion(ok, std) : null), [ok, std]);
-  const groupsPresent = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const r of ok) m.set(r.group.id, r.group.label);
-    return [...m];
-  }, [ok]);
-  const shown = results.filter((r) => filter === "all" || r.result?.group.id === filter);
+  // each filter carries the names that the files themselves give its measurements
+  const families = useMemo(() => {
+    const m = new Map<string, NonNullable<RowResult["result"]>[]>();
+    for (const { row, result } of results) if (result) m.set(familyOf(row.label), [...(m.get(familyOf(row.label)) ?? []), result]);
+    return [...m].map(([id, list]) => ({ id, count: list.length, name: pairedName(list.map((r) => [r.baseline, r.test])) }));
+  }, [results]);
+  const active = families.some((x) => x.id === filter) ? filter : "all";
+  const shown = results.filter((r) => active === "all" || (r.result && familyOf(r.row.label) === active));
   const bands = Object.keys(std.dlt911.bands);
 
   return (
@@ -76,12 +82,12 @@ export default function ResultsView({ std, group, results, onOpen, onCompare }: 
       )}
 
       <div className="chips">
-        <button className={filter === "all" ? "chip on" : "chip"} onClick={() => setFilter("all")}>
+        <button className={active === "all" ? "chip on" : "chip"} onClick={() => setFilter("all")}>
           Tất cả ({results.length})
         </button>
-        {groupsPresent.map(([id, label]) => (
-          <button key={id} className={filter === id ? "chip on" : "chip"} onClick={() => setFilter(id)}>
-            {label} ({ok.filter((r) => r.group.id === id).length})
+        {families.map(({ id, name, count }) => (
+          <button key={id} className={active === id ? "chip on" : "chip"} onClick={() => setFilter(id)}>
+            {name} ({count})
           </button>
         ))}
       </div>
@@ -92,7 +98,7 @@ export default function ResultsView({ std, group, results, onOpen, onCompare }: 
             <tr>
               <th>STT</th>
               <th>Phép đo</th>
-              <th>Nhóm</th>
+              <th title="Tên phép đo ghi trong file baseline / file lần đo">Tên trong file gốc</th>
               {bands.map((b) => (
                 <th key={b} className="num" title={std.dlt911.bands[b].source}>
                   R{b}
@@ -116,7 +122,7 @@ export default function ResultsView({ std, group, results, onOpen, onCompare }: 
                 <td>
                   <strong>{row.label}</strong>
                 </td>
-                <td className="nowrap">{result?.group.label ?? ""}</td>
+                <td className="nowrap">{result ? pairedName([[result.baseline, result.test]]) : ""}</td>
                 {bands.map((b) => {
                   const br = result?.bands[b];
                   const below = br && br.rxy !== null && br.rxy < br.threshold;

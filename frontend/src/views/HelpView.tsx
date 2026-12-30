@@ -30,14 +30,14 @@ const GUIDE: Step[] = [
     title: "Nhập dữ liệu",
     lede: "Nạp file đo của kỳ cơ sở và của lần đo cần đánh giá vào số chế tạo đang chọn, mỗi bên một khung.",
     items: [
-      "Bước 0 Thiết bị nhận file: chọn thiết bị trong ô chọn (Trạm › Thiết bị › Pha › Số chế tạo), hoặc khai báo thiết bị mới ở mục Thiết bị (liên kết ngay cạnh ô chọn) rồi quay lại nạp. Chưa có thiết bị thì chọn + Thiết bị mới, lấy từ thông tin trong file: lần nạp tới tạo một thiết bị theo trạm, tên thiết bị, pha, số chế tạo ghi trong file.",
-      "Mọi file nạp ở khung 1 và khung 2 vào đúng thiết bị đang chọn, không theo số chế tạo, pha ghi trong file (thông tin này có thể sai); khung ghi lại số chế tạo trong file nếu khác. Màn hình chỉ hiện file của thiết bị đang chọn, nên dữ liệu các máy không lẫn vào nhau.",
-      "Khung 1 nhận file baseline (kỳ cơ sở), khung 2 nhận file lần đo cần đánh giá: kéo thả hoặc bấm Chọn file, Chọn thư mục. Khung đã nạp quyết định vai trò của file, kể cả khi baseline có ngày đo muộn hơn.",
+      "Bước 1 Thiết bị nhận file: chọn thiết bị trong ô chọn (Trạm › Thiết bị › Pha › Số chế tạo), hoặc khai báo thiết bị mới ở mục Thiết bị (liên kết ngay dưới ô chọn) rồi quay lại nạp. Chưa có thiết bị thì chọn + Thiết bị mới, lấy từ thông tin trong file: lần nạp tới tạo một thiết bị theo trạm, tên thiết bị, pha, số chế tạo ghi trong file.",
+      "Mọi file nạp ở bước 2 và bước 3 vào đúng thiết bị đang chọn, không theo số chế tạo, pha ghi trong file (thông tin này có thể sai); khung ghi lại số chế tạo trong file nếu khác. Màn hình chỉ hiện file của thiết bị đang chọn, nên dữ liệu các máy không lẫn vào nhau.",
+      "Bước 2 nhận file baseline (kỳ cơ sở), bước 3 nhận file lần đo cần đánh giá: kéo thả hoặc bấm Chọn file, Chọn thư mục. Khung đã nạp quyết định vai trò của file, kể cả khi baseline có ngày đo muộn hơn.",
       "Định dạng đọc được: FRA Data v2.0 (.csv), Doble SFRA (.sfra), Megger FRAX (.frax và .csv xuất từ phần mềm FRAX, nhiều phép đo trong một file), CSV khác (ánh xạ cột một lần, app nhớ cho các file cùng dòng tiêu đề).",
       "Mỗi khung ghi Ngày đo và số đường đo của bên đó. Ngày đo trong file có thể sai: bấm Sửa ngày để chỉnh cho các file của khung đó, Khôi phục ngày trong file để trở về. File không đọc được ngày đo hiện ô nhập ngày ngay trong khung.",
-      "Bước 3 Kiểm tra cặp đo: app ghép file baseline với file lần đo theo STT và ký hiệu phép đo. Cột Trạng thái ghi Đủ cặp, Thiếu baseline hoặc Thiếu lần đo, kèm cảnh báo chất lượng nếu có. Bấm Đổi file ở dòng cần chọn file khác; tích Chỉ hiện dòng cần xem lại để lọc. Thiết bị có trên hai kỳ đo thì chọn hai kỳ cần so ngay đầu bước 3.",
+      "Bước 4 Kiểm tra cặp đo: app ghép file baseline với file lần đo theo STT và ký hiệu phép đo. Cột Trạng thái ghi Đủ cặp, Thiếu baseline hoặc Thiếu lần đo, kèm cảnh báo chất lượng nếu có. Bấm Đổi file ở dòng cần chọn file khác; bấm Cần xem để chỉ hiện các dòng thiếu cặp hoặc có cảnh báo. Thiết bị có trên hai kỳ đo thì chọn hai kỳ cần so ngay đầu bước 3.",
       "Bấm Tính và xem kết quả để sang Kết quả kỳ đo, hoặc Vẽ giản đồ ở một dòng để xem ngay phép đo đó.",
-      "Mục Công cụ của thiết bị (cuối bước 3): Lưu nhóm (.zip) gồm file gốc và mọi chỉnh sửa, Xóa dữ liệu đo, và danh sách file để sửa ngày đo, STT, ký hiệu, cấu hình của từng file hoặc chuyển file nạp nhầm sang thiết bị khác. Mở nhóm đã lưu bằng nút ở đầu trang.",
+      "Mục Công cụ của thiết bị (cuối bước 4): Lưu nhóm (.zip) gồm file gốc và mọi chỉnh sửa, Xóa dữ liệu đo, và danh sách file để sửa ngày đo, STT, ký hiệu, cấu hình của từng file hoặc chuyển file nạp nhầm sang thiết bị khác. Mở nhóm đã lưu bằng nút ở đầu trang.",
     ],
   },
   {
@@ -137,7 +137,7 @@ const GUIDE: Step[] = [
 const FAQ: { q: string; a: string }[] = [
   {
     q: "Đã nạp hai kỳ đo nhưng không so sánh được",
-    a: "Hai kỳ phải khác ngày đo. Hai kỳ phải nằm cùng một thiết bị: chọn thiết bị ở bước 0 rồi nạp cả hai khung; file đã nạp nhầm thiết bị thì chuyển ở cột Thiết bị trong danh sách file của mục Công cụ. Kiểm tra ngày đo ở khung 1 và khung 2 (Sửa ngày) và ký hiệu phép đo.",
+    a: "Hai kỳ phải khác ngày đo. Hai kỳ phải nằm cùng một thiết bị: chọn thiết bị ở bước 1 rồi nạp cả hai bước 2 và 3; file đã nạp nhầm thiết bị thì chuyển ở cột Thiết bị trong danh sách file của mục Công cụ. Kiểm tra ngày đo ở bước 2 và bước 3 (Sửa ngày) và ký hiệu phép đo.",
   },
   {
     q: "Rxy bình thường nhưng đồ thị khác ở tần số thấp",

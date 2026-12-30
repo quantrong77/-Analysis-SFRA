@@ -37,10 +37,29 @@ export interface PairResult {
   peaks: PeakAnalysis;
 }
 
-export function measurementGroup(label: string, std: Standards): { id: string; label: string } {
+type GroupRule = { id: string; label: string; pattern: string; ungrounded?: boolean };
+
+/** An autotransformer, as declared in the file by the instrument's software (test template or nameplate) */
+export function isAutotransformer(t: Trace, std: Standards): boolean {
+  const rules = Object.entries((std.measurement_groups.autotransformer?.declared_by ?? {}) as Record<string, string>);
+  return t.sections.some((s) => rules.some(([field, re]) => new RegExp(re, "i").test((s.items[field] ?? "").trim())));
+}
+
+const grounded = (t: Trace) => !["", "none", "0"].includes(t.setting.groundedTerminal.trim().toLowerCase());
+
+/**
+ * Winding a measurement is made on. `traces` are the files of that measurement: A-a is the series
+ * winding of an autotransformer but an inter-winding measurement on separate windings, so what any
+ * of the files declares counts.
+ */
+export function measurementGroup(label: string, std: Standards, traces: Trace[] = []): { id: string; label: string } {
   const g = std.measurement_groups;
-  for (const it of g.groups as { id: string; label: string; pattern: string }[]) {
-    if (new RegExp(it.pattern).test(label)) return { id: it.id, label: it.label };
+  const aliases: Record<string, string> = std.quality.pair.terminal_aliases?.map ?? {};
+  const name = label.trim().split("-").map((x) => aliases[x.trim()] ?? x.trim()).join("-");
+  const auto: GroupRule[] = traces.some((t) => isAutotransformer(t, std)) ? (g.autotransformer?.groups ?? []) : [];
+  for (const it of [...auto, ...(g.groups as GroupRule[])]) {
+    if (it.ungrounded && traces.some(grounded)) continue;
+    if (new RegExp(it.pattern).test(name)) return { id: it.id, label: it.label };
   }
   return g.other;
 }
@@ -86,7 +105,7 @@ export function analyzePair(
   const label = opts.label ?? test.label;
   const idx = indicesFor(aligned, std);
   return {
-    index: opts.index ?? test.index, label, group: measurementGroup(test.label, std),
+    index: opts.index ?? test.index, label, group: measurementGroup(test.label, std, [ref, test]),
     baseline: ref, test, aligned, bands, classification: cls, action: actionFor(cls.id, std),
     warnings: [...checkPair(ref, test, std), ...checkTrace(test, std, opts.umKv ?? null)],
     rulesetVersion: std.versionTag,
