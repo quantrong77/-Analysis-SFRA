@@ -717,6 +717,12 @@ button.issue:hover:not(:disabled) {
   .rail {
     padding: 6px 16px;
   }
+  /* no device yet: the name of the app fills the row */
+  .rail .brand {
+    flex: 1;
+    margin: -6px -16px;
+    padding: 8px 16px;
+  }
   .topbar-view {
     flex: 1 1 120px;
     min-width: 0;
